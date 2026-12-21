@@ -27,8 +27,6 @@ import re
 from porthole.readers.commonreader import CommonReader
 from porthole.utils import debug
 
-EXCEPTION_LIST = ['.','^','$','*','+','?','(',')','\\','[',']','|','{','}']
-
 
 class SearchReader( CommonReader ):
     """Create a list of matching packages to search term"""
@@ -39,7 +37,7 @@ class SearchReader( CommonReader ):
         self.db_list = db_list
         self.search_desc = search_desc
         self.tmp_search_term = tmp_search_term
-        self.desc_db = desc_db
+        self.desc_db = desc_db or {}
         self.callback = callback
         # hack for statusbar updates
         self.progress = 1
@@ -51,36 +49,22 @@ class SearchReader( CommonReader ):
 
     def run( self ):
             debug.dprint("READERS: SearchReader(); process id = %d *****************" %os.getpid())
-            Plus_exeption_count = 0
-            for char in self.tmp_search_term:
-                #debug.dprint(char)
-                if char in EXCEPTION_LIST:# =="+":
-                    debug.dprint("READERS: SearchReader();  '%s' exception found" %char)
-                    char = "\\" + char
-                self.search_term += char
-            debug.dprint("READERS: SearchReader(); ===> escaped search_term = :%s" %self.search_term)
-            re_object = re.compile(self.search_term, re.I)
+            self.search_term = self.tmp_search_term
+            re_object = re.compile(re.escape(self.search_term), re.I)
             # no need to sort self.db_list; it is already sorted
             for name, data in self.db_list:
-                if self.cancelled: self.done = True; return
+                if self.cancelled:
+                    break
                 self.count += 1
-                searchstrings = [name]
-                if self.search_desc:
-                    try:
-                        desc = self.desc_db[name]
-                    except KeyError: # perhaps the description db is stale?
-                        desc = ''
-                    searchstrings.append(desc)
-                    #debug.dprint("searchstrings type = " + str(type(searchstrings)))
-                    #debug.dprint(searchstrings)
-                if True in [bool(re_object.search(s)) for s in searchstrings]:
+                # perhaps the description db is stale?
+                if (re_object.search(name) or
+                        (self.search_desc and re_object.search(self.desc_db.get(data.full_name) or ''))):
                     self.pkg_count += 1
-                    #package_list[name] = data
                     self.package_list[data.full_name] = data
             debug.dprint("READERS: SearchReader(); found %s entries for search_term: %s" %(self.pkg_count,self.search_term))
+            self.done = True
             self.do_callback()
 
     def do_callback(self):
         if self.callback:
-            self.done = True
             self.callback()

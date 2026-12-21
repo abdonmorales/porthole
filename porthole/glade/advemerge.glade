@@ -165,7 +165,6 @@ Before performing the action, display what will take place (server info for --sy
 		      <property name="active">False</property>
 		      <property name="inconsistent">False</property>
 		      <property name="draw_indicator">True</property>
-		      <signal name="clicked" handler="on_cbAsk_clicked" last_modification_time="Sun, 22 Apr 2007 01:42:28 GMT"/>
 		    </object>
 		    <packing>
 		      <property name="left_attach">0</property>
@@ -190,7 +189,6 @@ When  displaying  USE  and  other  flag output, combines the enabled and disable
 		      <property name="active">False</property>
 		      <property name="inconsistent">False</property>
 		      <property name="draw_indicator">True</property>
-		      <signal name="clicked" handler="on_cbAlpabetical_clicked" last_modification_time="Sat, 21 Apr 2007 13:58:00 GMT"/>
 		    </object>
 		    <packing>
 		      <property name="left_attach">0</property>
@@ -215,7 +213,6 @@ Tells emerge to run the emerge command in --debug mode. In this mode the bash bu
 		      <property name="active">False</property>
 		      <property name="inconsistent">False</property>
 		      <property name="draw_indicator">True</property>
-		      <signal name="clicked" handler="on_cbDebug_clicked" last_modification_time="Sun, 23 May 2004 22:04:45 GMT"/>
 		    </object>
 		    <packing>
 		      <property name="left_attach">0</property>
@@ -240,7 +237,6 @@ This flag forces emerge to consider the entire dependency tree of packages, inst
 		      <property name="active">False</property>
 		      <property name="inconsistent">False</property>
 		      <property name="draw_indicator">True</property>
-		      <signal name="clicked" handler="on_cbDeep_clicked" last_modification_time="Sun, 23 May 2004 22:04:52 GMT"/>
 		    </object>
 		    <packing>
 		      <property name="left_attach">1</property>
@@ -265,7 +261,6 @@ Reinstalls  all  world  packages  and their dependencies to the current USE spec
 		      <property name="active">False</property>
 		      <property name="inconsistent">False</property>
 		      <property name="draw_indicator">True</property>
-		      <signal name="clicked" handler="on_cbEmptyTree_clicked" last_modification_time="Sun, 23 May 2004 22:04:59 GMT"/>
 		    </object>
 		    <packing>
 		      <property name="left_attach">1</property>
@@ -290,7 +285,6 @@ Instead  of  doing  any  package  building,  just perform fetches for all packag
 		      <property name="active">False</property>
 		      <property name="inconsistent">False</property>
 		      <property name="draw_indicator">True</property>
-		      <signal name="clicked" handler="on_cbFetchOnly_clicked" last_modification_time="Sun, 23 May 2004 22:05:08 GMT"/>
 		    </object>
 		    <packing>
 		      <property name="left_attach">1</property>
@@ -315,7 +309,6 @@ Instead of doing any package building, just perform fetches for all packages (th
 		      <property name="active">False</property>
 		      <property name="inconsistent">False</property>
 		      <property name="draw_indicator">True</property>
-		      <signal name="clicked" handler="on_cbFetchAllUri_clicked" last_modification_time="Sat, 21 Apr 2007 13:59:43 GMT"/>
 		    </object>
 		    <packing>
 		      <property name="left_attach">1</property>
@@ -390,7 +383,6 @@ Causes EMERGE_DEFAULT_OPTS (see make.conf(5)) to be ignored.</property>
 		      <property name="active">False</property>
 		      <property name="inconsistent">False</property>
 		      <property name="draw_indicator">True</property>
-		      <signal name="clicked" handler="on_cbIgnoreDefaultOptions_clicked" last_modification_time="Sat, 21 Apr 2007 14:00:41 GMT"/>
 		    </object>
 		    <packing>
 		      <property name="left_attach">2</property>
@@ -422,7 +414,6 @@ USE flags may be toggled by your profile as well as your USE and package.use set
 		      <property name="active">False</property>
 		      <property name="inconsistent">False</property>
 		      <property name="draw_indicator">True</property>
-		      <signal name="clicked" handler="on_cbNewUse_clicked" last_modification_time="Sat, 21 Apr 2007 14:02:13 GMT"/>
 		    </object>
 		    <packing>
 		      <property name="left_attach">2</property>
@@ -449,7 +440,6 @@ same config multiple times.  This flag will cause the file to always be merged.<
 		      <property name="active">False</property>
 		      <property name="inconsistent">False</property>
 		      <property name="draw_indicator">True</property>
-		      <signal name="clicked" handler="on_cbNoConfMem_clicked" last_modification_time="Sun, 23 May 2004 22:05:17 GMT"/>
 		    </object>
 		    <packing>
 		      <property name="left_attach">2</property>
@@ -499,7 +489,6 @@ Skips the packages specified on the command-line that have already been installe
 		      <property name="active">False</property>
 		      <property name="inconsistent">False</property>
 		      <property name="draw_indicator">True</property>
-		      <signal name="clicked" handler="on_cbNoReplace_clicked" last_modification_time="Sun, 23 May 2004 22:05:25 GMT"/>
 		    </object>
 		    <packing>
 		      <property name="left_attach">2</property>
@@ -525,7 +514,6 @@ This flag disables it regardless.</property>
 		      <property name="active">False</property>
 		      <property name="inconsistent">False</property>
 		      <property name="draw_indicator">True</property>
-		      <signal name="clicked" handler="on_cbNoSpinner_clicked" last_modification_time="Sat, 21 Apr 2007 14:01:50 GMT"/>
 		    </object>
 		    <packing>
 		      <property name="left_attach">2</property>
@@ -550,7 +538,6 @@ Emerge as normal, but do not add the packages to the world file for later updati
 		      <property name="active">False</property>
 		      <property name="inconsistent">False</property>
 		      <property name="draw_indicator">True</property>
-		      <signal name="clicked" handler="on_cbOneShot_clicked" last_modification_time="Sun, 23 May 2004 22:05:31 GMT"/>
 		    </object>
 		    <packing>
 		      <property name="left_attach">3</property>
@@ -609,7 +596,6 @@ B = blocked by an already installed package</property>
 		      <property name="active">False</property>
 		      <property name="inconsistent">False</property>
 		      <property name="draw_indicator">True</property>
-		      <signal name="clicked" handler="on_cbPretend_clicked" last_modification_time="Sun, 23 May 2004 22:05:42 GMT"/>
 		    </object>
 		    <packing>
 		      <property name="left_attach">3</property>
@@ -994,7 +980,6 @@ Updates packages to the best version available, which may not always be the high
 		      <property name="active">False</property>
 		      <property name="inconsistent">False</property>
 		      <property name="draw_indicator">True</property>
-		      <signal name="clicked" handler="on_cbUpdate_clicked" last_modification_time="Sun, 23 May 2004 22:05:50 GMT"/>
 		    </object>
 		    <packing>
 		      <property name="left_attach">4</property>
@@ -1019,7 +1004,6 @@ Shows the dependency tree for the given target by indenting dependencies.  This 
 		      <property name="active">False</property>
 		      <property name="inconsistent">False</property>
 		      <property name="draw_indicator">True</property>
-		      <signal name="clicked" handler="on_cbTree_clicked" last_modification_time="Sat, 21 Apr 2007 14:03:13 GMT"/>
 		    </object>
 		    <packing>
 		      <property name="left_attach">3</property>

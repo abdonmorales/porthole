@@ -29,16 +29,37 @@
         from notebook import TerminalNotebook
 """
 
-import gi
+from gettext import gettext as _
 
-gi.require_version('Gtk', '3.0')
-gi.require_version('Gdk', '3.0')
-gi.require_version('Pango', '1.0')
 from gi.repository import Gdk, Gtk, Pango
 
 from porthole import config
-from porthole.terminal.constants import *
+from porthole.terminal.constants import (
+    SLIDER_CLOSE_ENOUGH,
+    TAB_CAUTION,
+    TAB_INFO,
+    TAB_LABELS,
+    TAB_PROCESS,
+    TAB_QUEUE,
+    TAB_WARNING,
+    TABS,
+)
 from porthole.utils import debug
+
+
+def set_view_style(view, fg=None, bg=None, font=None):
+    """set the colors and font of a textview, None or '' = the default one"""
+    if not hasattr(view, 'porthole_css'):
+        view.porthole_css = Gtk.CssProvider()
+        view.get_style_context().add_provider(view.porthole_css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+    css = ''
+    for name, spec in (('color', fg), ('background-color', bg)):
+        rgba = Gdk.RGBA()
+        # parse it to not put anything that is not a color in the style sheet
+        if spec and rgba.parse(spec):
+            css += '%s: %s; ' % (name, rgba.to_string())
+    view.porthole_css.load_from_data(('textview, textview text { %s}' % css).encode() if css else b'')
+    view.modify_font(Pango.FontDescription.from_string(font) if font else None)
 
 
 class TerminalNotebook:
@@ -61,6 +82,7 @@ class TerminalNotebook:
         self.visible_tablist = []
         self.tab_showing = [True, False, False, False, False] # initialize to default state
         self.current_tab = 0
+        self.clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
         self.vadjustment = [] #[None, None, None, None, None]
         self.vhandler_id = [] #[None, None, None, None, None]
         self.auto_scroll = [True, False, False, False, False]
@@ -69,10 +91,13 @@ class TerminalNotebook:
         self.get_tab_list() # initialize to default state
 
         # save the tab contents and remove them until we need em
+        self.process_tab = self.notebook.get_nth_page(TAB_PROCESS)
         self.warning_tab = self.notebook.get_nth_page(TAB_WARNING)
         self.caution_tab = self.notebook.get_nth_page(TAB_CAUTION)
         self.info_tab = self.notebook.get_nth_page(TAB_INFO)
         self.queue_tab = self.notebook.get_nth_page(TAB_QUEUE)
+        # the pages in the order of the TABS
+        self.pages = [self.process_tab, self.warning_tab, self.caution_tab, self.info_tab, self.queue_tab]
         self.notebook.remove_page(TAB_QUEUE)
         self.notebook.remove_page(TAB_INFO)
         self.notebook.remove_page(TAB_CAUTION)
@@ -86,23 +111,12 @@ class TerminalNotebook:
             view = self.wtree.get_object(x)
             self.view += [view]
             self.last_text += ['\n']
-            #if x == "process_text" or config.Prefs.terminal.all_tabs_use_custom_colors:
-            fg, bg, weight = config.Prefs.TAG_DICT['default']
-            font = config.Prefs.terminal.font
-            if bg:
-                _ok, _color = Gdk.color_parse(bg)
-                if _ok: view.modify_base(Gtk.StateType.NORMAL, _color)
-            if fg:
-                _ok, _color = Gdk.color_parse(fg)
-                if _ok: view.modify_text(Gtk.StateType.NORMAL, _color)
-            if font: view.modify_font(Pango.FontDescription.from_string(font))
-        del buff
+        self.set_view_styles()
         widget_labels = ["scrolledwindow2", "scrolledwindow8", "scrolledwindow7",
                          "scrolledwindow5", "scrolledwindow4"]
         for x in widget_labels:
             window = self.wtree.get_object(x)
             self.scrolled_window += [window]
-        del x
 
         # Catch button events on info, caution & warning tabs
         # Following a double click on a line, bring that line
@@ -118,6 +132,7 @@ class TerminalNotebook:
 
         # Set formatting tags now that tabs are established
         self.current_tagnames = ['default']
+        self.esc_tags = {}
         self.esc_seq_dict = {}
         self.set_tags()
         # text mark to mark the start of the current command
@@ -142,6 +157,15 @@ class TerminalNotebook:
         #debug.dprint(self.auto_scroll)
         self.notebook.connect("switch-page", self.switch_page)
 
+
+    def set_view_styles(self):
+        """set the colors and fonts of the textviews to the ones in the preferences"""
+        for tab, view in enumerate(self.view):
+            if tab == TAB_PROCESS or config.Prefs.terminal.all_tabs_use_custom_colors:
+                fg, bg, weight = config.Prefs.TAG_DICT['default']
+                set_view_style(view, fg, bg, config.Prefs.terminal.font)
+            else:
+                set_view_style(view)
 
     def get_tab_list(self):
         """creates the current notebook tab list"""
@@ -198,7 +222,7 @@ class TerminalNotebook:
             self.tab_showing[TAB_QUEUE] = True
         # pack the icon and label onto the hbox
         hbox.pack_start(icon, False, False, 0)
-        hbox.pack_start(Gtk.Label(label), False, False, 0)
+        hbox.pack_start(Gtk.Label(label=label), False, False, 0)
         hbox.show_all()
         # insert the tab
         self.notebook.insert_page(tab, hbox, pos)
@@ -220,11 +244,12 @@ class TerminalNotebook:
             debug.dprint("NOTEBOOK: hiding tab %s, pos %s." % (tab, pos))
             self.notebook.remove_page(pos)
             self.tab_showing[tab] = False
+            self.get_tab_list()
 
     def copy_selected(self, *widget):
         """ Copy selected text to clipboard """
-        self.view_buffer[self.current_tab].copy_clipboard(self.clipboard)
-        pass
+        if self.current_tab != TAB_QUEUE:
+            self.view_buffer[self.current_tab].copy_clipboard(self.clipboard)
 
     def clear_buffers(self, *widget):
         """ Clear the text buffers """
@@ -258,18 +283,17 @@ class TerminalNotebook:
             x = int(event.x)
             y = int(event.y)
             bufcoords = widget.window_to_buffer_coords(Gtk.TextWindowType.TEXT,x,y)
-            # Set start iter at beginning of line (0)
-            result_start = widget.get_iter_at_location(0,bufcoords[1])
-            iStart = result_start[1] if isinstance(result_start, tuple) else result_start
-            # Set end iter far enough right to grab number (100)
-            result_end = widget.get_iter_at_location(100,bufcoords[1])
-            iEnd = result_end[1] if isinstance(result_end, tuple) else result_end
+            # Get the start and end of that line
+            iStart = widget.get_iter_at_location(0, bufcoords[1])[1]
+            iStart.set_line_offset(0)
+            iEnd = iStart.copy()
+            iEnd.forward_chars(6)
             try:
                 # get line number from textbuffer (0 based)
                 # we'll do this inside a try clause in case the user
                 # clicks on a line without a number or anything else
                 # goes wrong!
-                line = int(iStart.get_text(iEnd)[0:6]) - 1
+                line = int(iStart.get_text(iEnd)) - 1
                 # Get the iter based on the line number index
                 iter = self.view_buffer[TAB_PROCESS].get_iter_at_line_index(line,0)
                 # Scroll to the line, try to position mid-screen
@@ -278,22 +302,20 @@ class TerminalNotebook:
                 self.auto_scroll[TAB_PROCESS] = False
                 # Display the tab
                 self.notebook.set_current_page(TAB_PROCESS)
-            except: pass
+            except ValueError:
+                pass
         return False  # Always return false for proper handling
 
     def set_scroll(self,  vadjustment):
         """Sets autoscrolling on when moved to bottom of scrollbar"""
         #debug.dprint("NOTEBOOK: set_scroll() -- vadjustment")
-        self.auto_scroll[self.current_tab] = ((vadjustment.upper - \
-                                                        vadjustment.get_value()) - \
-                                                        vadjustment.page_size < \
-                                                         (SLIDER_CLOSE_ENOUGH * vadjustment.page_size))
-        return
+        distance = vadjustment.get_upper() - vadjustment.get_value() - vadjustment.get_page_size()
+        self.auto_scroll[self.current_tab] = distance < SLIDER_CLOSE_ENOUGH * vadjustment.get_page_size()
 
     def switch_page(self, notebook, page, page_num):
         """callback function changes the current_page setting in the term structure"""
         debug.dprint("NOTEBOOK: switch_page(); page_num = " + str(page_num))
-        self.current_tab = self.visible_tablist[page_num]
+        self.current_tab = self.pages.index(page)
         if self.auto_scroll[self.current_tab]:
             self.scroll_current_view()
         return
@@ -329,9 +351,9 @@ class TerminalNotebook:
                 self.view_buffer[process_tab].create_tag(key, **argdict)
         # shell format codes. Values defined with other tags in prefs.
         self.esc_seq_dict = { \
-            0  : 'default',
             1  : 'bold',
             2  : 'light',
+            22 : None,
             30 : 'fg_black',
             31 : 'fg_red',
             32 : 'fg_green',
@@ -426,41 +448,39 @@ class TerminalNotebook:
         #debug.dprint("Notebook: parse_escape_sequence(): parsing '%s'" % sequence)
         if sequence.startswith("[") and sequence.endswith("m"):
             #and sequence != "[A[73G [34;01m": # <== right justify the" [OK]"
-            if ";" in sequence:
-                terms = sequence[1:-1].split(";")
-            else:
-                terms = [sequence[1:-1]]
-            fg_tagname = None
-            bg_tagname = None
-            weight_tagname = None
-            for item in terms:
+            terms = sequence[1:-1].split(";")
+            while terms:
                 try:
-                    item = int(item)
-                except:
-                    debug.dprint("Notebook: parse_escape_sequence(); failed to convert item '%s' to an integer" % item)
+                    item = int(terms.pop(0) or 0)  # an empty one means 0
+                except ValueError:
+                    debug.dprint("Notebook: parse_escape_sequence(); failed to convert '%s' to an integer" % sequence)
                     return False
-                if 0 <= item <= 1:
-                    weight_tagname = self.esc_seq_dict[item]
+                if item == 0:  # reset
+                    self.esc_tags = {}
+                elif item in (1, 2, 22):
+                    self.esc_tags['weight'] = self.esc_seq_dict[item]
+                elif item in (38, 48):
+                    # 256 or 24 bit colors, not supported. Skip the parameters
+                    del terms[:2 if terms[:1] == ['5'] else 4]
                 elif 30 <= item <= 39:
-                    fg_tagname = self.esc_seq_dict[item]
+                    self.esc_tags['fg'] = self.esc_seq_dict[item]
                 elif 40 <= item <= 49:
-                    bg_tagname = self.esc_seq_dict[item]
+                    self.esc_tags['bg'] = self.esc_seq_dict[item]
+                elif 90 <= item <= 97:  # bright colors
+                    self.esc_tags['fg'] = self.esc_seq_dict[item - 60]
+                elif 100 <= item <= 107:
+                    self.esc_tags['bg'] = self.esc_seq_dict[item - 60]
                 else:
                     debug.dprint("Notebook: parse_escape_sequence(): ignoring term '%s'" % item)
-            self.current_tagnames = []
-            if fg_tagname:
-                self.current_tagnames.append(fg_tagname)
-            if bg_tagname:
-                self.current_tagnames.append(bg_tagname)
-            if weight_tagname:
-                self.current_tagnames.append(weight_tagname)
+            self.current_tagnames = [self.esc_tags[key] for key in ('fg', 'bg', 'weight') if self.esc_tags.get(key)]
             if not self.current_tagnames:
                 self.current_tagnames = ['default']
             #debug.dprint("Notebook: parse_escape_sequence(): tagnames are %s" % self.current_tagnames)
             return True
-        elif sequence[:3] in ["]2;", "]0;", "]1;"] and ord(sequence[-1]) == 7:
+        elif sequence[:3] in ["]2;", "]0;", "]1;"]:
             # note: 2 = window title, 1 = icon name, 0 = window title and icon name
-            sequence = sequence[3:-1]
+            # it ends with either a bell character or an escape and a backslash
+            sequence = sequence[3:-1].rstrip(chr(27))
             self.set_statusbar(sequence)
             return True
         elif sequence.startswith("k") and sequence.endswith(chr(27) + "\\"):

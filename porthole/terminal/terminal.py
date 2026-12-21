@@ -50,78 +50,57 @@
 """
 
 # import external [system] modules
-import gi
-
-gi.require_version('Gtk', '3.0')
-gi.require_version('Gdk', '3.0')
-gi.require_version('GdkPixbuf', '2.0')
-gi.require_version('Pango', '1.0')
 import datetime
-import errno
 import os
-import pty
-import signal  #, re
-import threading
-import time
-from base64 import b64decode, b64encode
-
-#import dbus
-#import dbus.service
-#from dbus.mainloop.glib import DBusGMainLoop
-#DBusGMainLoop(set_as_default=True)
-#CONN_INTERFACE = 'Porthole.Terminal'
+import re
+import signal
 from gettext import gettext as _
 
-from gi.repository import Gdk, GdkPixbuf, GLib, GObject, Gtk, Pango
+from gi.repository import Gdk, GLib, Gtk
 
-#~ if __name__ == "__main__":
-#~ # setup our path so we can load our custom modules
-#~ from sys import path
-#~ path.append("/usr/lib/porthole")
-# import custom modules
-from porthole import backends
-
-portage_lib = backends.portage_lib
-from porthole import config
-from porthole.dialogs.simple import SingleButtonDialog, YesNoDialog
-from porthole.readers.process_reader import ProcessOutputReader
-from porthole.terminal.constants import *
+# import our modules
+from porthole import backends, config
+from porthole.dialogs.password import ask_password
+from porthole.dialogs.simple import message_dialog
+from porthole.readers.process_reader import PASSWORD_PROMPT, ProcessOutputReader, spawn
+from porthole.terminal.constants import (
+    COMPLETED,
+    FAILED,
+    KILLED,
+    KILLED_STRING,
+    TAB_CAUTION,
+    TAB_INFO,
+    TAB_PROCESS,
+    TAB_WARNING,
+    TERMINATED_STRING,
+)
 from porthole.terminal.fileselector import FileSel
 from porthole.terminal.notebook import TerminalNotebook
 from porthole.terminal.term_queue import TerminalQueue
 from porthole.utils import debug
 from porthole.utils.dispatcher import Dispatcher
-from porthole.utils.utils import estimate, get_treeview_selection, get_user_home_dir, pretend_check
-from porthole.version import version
+from porthole.utils.glade import load_glade
+from porthole.utils.utils import BadLogFile, environment, estimate, pretend_check
+
+portage_lib = backends.portage_lib
 
 
-class ProcessManager: #dbus.service.Object):
+class ProcessManager:
     """ Manages queued and running processes """
-    def __init__(self, env = {}, log_mode = False):
+    def __init__(self, env = None, log_mode = False):
         """ Initialize """
         debug.dprint("TERMINAL: ProcessManager; process id = %d ****************" %os.getpid())
-
-        #self.sysbus = dbus.SystemBus()
-        #self.sesbus = dbus.SessionBus()
-        #bus_name = dbus.service.BusName(CONN_INTERFACE)
-        #object_path = '/Porthole/Terminal'
-        #dbus.service.Object.__init__(self, bus_name, object_path)
-        #dbus.service.Object.__init__(self, self.sesbus, path)
-        #self.dbus_obj = self.sesbus.get_object(CONN_INTERFACE, object_path)
-        #self.dbus_if = dbus.Interface(self.dbus_obj, CONN_INTERFACE)
-        #services = dbus_if.ListNames()
-
         if log_mode:
             self.title = "Porthole Log Viewer"
         else:
             self.title = "Porthole-Terminal"
             debug.dprint(self.title)
         self.log_mode = log_mode
-        #self.Semaphore = threading.Semaphore()
-        # copy the environment
-        self.env = env
-        self.killed = 0
-        self.pid = None
+        self.env = environment() if env is None else env
+        # there is no window until it is needed
+        self.window = None
+        self.password = None
+        self.killed = False
         self.Failed = False
         self.isPretend = False
         self.file_input = False
@@ -136,8 +115,8 @@ class ProcessManager: #dbus.service.Object):
         self.directory = None
         self.filename = None
         self.untitled_serial = -1
-        self.allow_delete = False
-        self.clipboard = Gtk.Clipboard()
+        # there is a new log viewer for each log, so it can be destroyed when it is closed
+        self.allow_delete = log_mode
         # create the process reader
         self.reader = ProcessOutputReader(Dispatcher(self.process_done))
         # Added a Line Feed check in order to bypass code if LF's are not used ==> CR only
@@ -168,7 +147,7 @@ class ProcessManager: #dbus.service.Object):
 
         self.reset_buffer_update()
 
-        if hasattr(self, 'window'):
+        if self.window:
             debug.dprint("TERMINAL: show_window(): window attribute already set... attempting show")
             # clear text buffer and emerge queue, hide tabs
             self.clear_buffer(None)
@@ -177,33 +156,8 @@ class ProcessManager: #dbus.service.Object):
             debug.dprint("TERMINAL: show_window(): queue model cleared")
             for tab in [TAB_WARNING, TAB_CAUTION, TAB_INFO]: #, TAB_QUEUE]:
                 self.term.hide_tab(tab)
-            # re-set base values for textviews
-            attributes = Gtk.TextView().get_default_attributes()
-            default_fg = attributes.fg_color
-            default_bg = attributes.bg_color
-            default_weight = attributes.font.get_weight()
-            default_font = attributes.font.to_string()
-            self.term.last_text = [] # re-set last-text
-            widget_labels = ["process_text", "warnings_text", "cautions_text", "info_text"]
-            for x in widget_labels:
-                self.term.last_text.append('\n')
-                view = self.wtree.get_object(x)
-                if x == "process_text" or config.Prefs.terminal.all_tabs_use_custom_colors:
-                    fg, bg, weight = config.Prefs.TAG_DICT['default']
-                    font = config.Prefs.terminal.font
-                    if bg:
-                        _ok, _color = Gdk.color_parse(bg)
-                        if _ok: view.modify_base(Gtk.StateType.NORMAL, _color)
-                    else: view.modify_base(Gtk.StateType.NORMAL, default_bg)
-                    if fg:
-                        _ok, _color = Gdk.color_parse(fg)
-                        if _ok: view.modify_text(Gtk.StateType.NORMAL, _color)
-                    else: view.modify_text(Gtk.StateType.NORMAL, default_fg)
-                    view.modify_font(Pango.FontDescription.from_string(font or default_font))
-                else:
-                    view.modify_base(Gtk.StateType.NORMAL, default_bg)
-                    view.modify_text(Gtk.StateType.NORMAL, default_fg)
-                    view.modify_font(Pango.FontDescription.from_string(default_font))
+            self.term.last_text = ['\n'] * len(self.term.view) # re-set last-text
+            self.term.set_view_styles()
             # re-set misc. stuff
             self.term.command_start = None
             # re-set text tags
@@ -215,15 +169,12 @@ class ProcessManager: #dbus.service.Object):
             debug.dprint("TERMINAL: show_window(): returning")
             return True
         # load the glade file
-        self.wtree = Gtk.Builder()
-
-        self.wtree.set_translation_domain(config.Prefs.APP)
-
-        self.wtree.add_objects_from_file(config.Prefs.DATA_PATH + config.Prefs.use_gladefile, ["process_window"])
+        self.wtree = load_glade("porthole.glade", "process_window")
         # these need to be before the callbacks
         # setup some aliases for easier access
         self.window = self.wtree.get_object("process_window")
         self.notebook = self.wtree.get_object("notebook1")
+        self.minimized = False
         self.statusbar = self.wtree.get_object("statusbar")
         self.resume_menu = self.wtree.get_object("resume")
         self.skip_first_menu = self.wtree.get_object("skip_first1")
@@ -265,8 +216,6 @@ class ProcessManager: #dbus.service.Object):
                      }
         self.wtree.connect_signals(callbacks)
 
-        # initialize to None
-        self.pid = None
         # used to skip a killed queue item if killed
         self.resume_available = False
         # translate the title
@@ -274,7 +223,6 @@ class ProcessManager: #dbus.service.Object):
         # set the window title
         self.window.set_title(self.title)
         self.window.connect("window_state_event", self.new_window_state)
-        self.minimized = False
         # flag that the window is now visible
         self.window_visible = True
         self.window.connect('delete-event', self.confirm_delete)
@@ -303,12 +251,9 @@ class ProcessManager: #dbus.service.Object):
             # size_request signal removed in GTK 3; use configure-event instead
             self.window.connect("configure-event", self.on_size_request)
 
-    #~ @dbus.service.method(CONN_INTERFACE, in_signature='ss', out_signature='', sender_keyword='sender')
-    #~ def request_add( self, name, command, sender ):
-        #~ sender_name = self.dbus_if.GetNameOwner(sender)
-        #~ self.add(name, command, self.reply , sendername + " (" +sender + ")")
-
-    def add( self, name, command, callback, sender = _('Non-DBus') ):
+    def add( self, name, command, callback, sender = None ):
+        if sender is None:
+            sender = _('Non-DBus')
         # show the window if it isn't visible
         if not self.window_visible:
             self.show_window()
@@ -319,9 +264,6 @@ class ProcessManager: #dbus.service.Object):
             self.process_queue.new_window = True
 
         self.process_queue.add(name, command, callback, sender)
-
-    def reply():
-        pass
 
     def on_size_request(self, window, gbox):
         """ Store new size in prefs """
@@ -353,7 +295,9 @@ class ProcessManager: #dbus.service.Object):
         """ Run a given command string """
         debug.dprint("TERMINAL: running command string '%s'" % command_string)
         # we can't be killed anymore
-        self.killed = 0
+        self.killed = False
+        self.task_completed = False
+        self.reset_buffer_update()
         self.command_id = command_id
         # reset back to terminal mode in case it is not
         self.log_mode = False
@@ -370,35 +314,13 @@ class ProcessManager: #dbus.service.Object):
         # show a message that the process is starting
         self.term.append_all("*** " + command_string + " ***\n", True, 'command')
         self.set_statusbar("*** " + command_string + " ***")
-        # pty.fork() creates a new process group
-        if self.reader.fd:
-            if os.isatty(self.reader.fd):
-                debug.dprint("TERMINAL: self.reader already has fd, closing")
-                os.close(self.reader.fd)
-            else:
-                debug.dprint("TERMINAL: self.reader has fd but seems to be already closed.")
-                try:
-                    os.close(self.reader.fd)
-                except OSError as e:
-                    debug.dprint("TERMINAL: error closing self.reader.fd: %s" % e)
-        self.pid, self.reader.fd = pty.fork()
-        if self.pid == pty.CHILD:  # child
-            try:
-                # run the commandbuffer.tag_table.lookup(tagname)
-                shell = "/bin/sh"
-                os.execve(shell, [shell, '-c', command_string],
-                          self.env)
-
-            except Exception as e:
-                # print out the exception
-                debug.dprint("TERMINAL: Error in child" + e)
-                #print "Error in child:"
-                #print e
-                os._exit(1)
-        else:
-            # set process_running so the reader thread reads it's output
-            self.reader.process_running = True
-            debug.dprint("TERMINAL: pty process id: %s ******" % self.pid)
+        try:
+            self.reader.start_process(*spawn(command_string, self.env))
+        except OSError as e:
+            self.term.append_all("*** %s ***\n" % e, True, 'error')
+            self.Failed = True
+            # do not call it now, since the queue is not done yet with starting it
+            Dispatcher(self.process_done)()
 
     def menu_quit(self, widget):
         """ hide the window when the close button is pressed """
@@ -413,38 +335,22 @@ class ProcessManager: #dbus.service.Object):
         debug.dprint("TERMINAL: on_process_window_destroy()")
         # kill any running processes
         self.kill_process()
-        # make sure to reset the process list
-        self.process_queue.clear()
-         # the window is no longer showing
+        # stop the reader, this also closes the terminal of a running process
+        self.reader.die = True
+        self.reader.join()
+        if self.reader.f:
+            self.reader.f.close()
+        self.task_completed = True
+        self.password = None
+        # the window is no longer showing
         self.window_visible = False
         self.wtree = None
-        if __name__ == "__main__":
-            # if running standalone, quit
-            try:
-                Gtk.main_quit()
-            except:
-                Gtk.mainquit()
-        if self.reader.isAlive():
-            self.reader.die = "Please"
-            debug.dprint("TERMINAL: reader process still alive - killing...")
-            self.reader.join()
-            debug.dprint("okay!")
-            del self.reader
-        debug.dprint("TERMINAL: on_process_window_destroy(); ...destroying now")
-        self.window.destroy()
-        del self.window
+        self.window = None
 
     def kill_process(self, widget = None, confirm = False):
         """ Kill currently running process """
-        # Prevent conflicts while changing process queue
-        #self.Semaphore.acquire()
-        #debug.dprint("TERMINAL: kill_process; Semaphore acquired")
-
         if not self.reader.process_running and not self.file_input:
             debug.dprint("TERMINAL: No running process to kill!")
-            # We're finished, release semaphore
-            #self.Semaphore.release()
-            #debug.dprint("TERMINAL: kill_process; Semaphore released")
             debug.dprint("TERMINAL: leaving kill_process")
             return True
         self.kill()
@@ -452,52 +358,30 @@ class ProcessManager: #dbus.service.Object):
             debug.dprint("LOG: set statusbar -- log killed")
             self.set_statusbar(_("***Log Process Killed!"))
         else:
-            #self.Semaphore.release()
-            #debug.dprint("TERMINAL: kill_process; Semaphore released")
             self.was_killed()
-            return True
-
-        # We're finished, release semaphore
-        #self.Semaphore.release()
-        #debug.dprint("TERMINAL: kill_process; Semaphore released")
         debug.dprint("TERMINAL: leaving kill_process")
         return True
 
     def kill(self):
         """Kill process."""
         if self.log_mode:
+            # the reader stops when it notices this, and update() closes the file
             self.reader.file_input = False
-            debug.dprint("LOG: kill() wait for reader to notice")
-            # wait for ProcessOutputReader to notice
-            time.sleep(.5)
-            debug.dprint("LOG: kill() -- self.reader.f.close()")
-            self.reader.f.close()
-            self.file_input = False
             debug.dprint("LOG: leaving kill()")
             return True
         # If started and still running
-        if self.pid and not self.killed:
-            try:
-                if self.reader.fd:
-                    os.write(self.reader.fd, "\x03")
-                    debug.dprint("TERMINAL: ctrl-C sent to process")
-                    self.resume_available = True
-                    # make sure the thread notices
-                    #os.kill(self.pid, signal.SIGKILL)
-                    #os.close(self.reader.fd)
-                else: # just in case there is anything left
-                    # negative pid kills process group
-                    os.kill(-self.pid, signal.SIGKILL)
-            except OSError as e:
-                debug.dprint("TERMINAL: kill(), OSError %s" % e)
-                pass
+        if self.reader.process_running:
+            if not self.killed:
+                self.reader.write("\x03")
+                debug.dprint("TERMINAL: ctrl-C sent to process")
+            else:
+                # it did not stop after the ctrl-C
+                try:
+                    os.killpg(self.reader.process.pid, signal.SIGTERM)
+                except OSError as e:  # it is gone, or it runs as another user
+                    debug.dprint("TERMINAL: kill(), OSError %s" % e)
+                    self.reader.write("\x03")
             self.killed = True
-            self.task_completed = True
-            if self.term.tab_showing[TAB_QUEUE]:
-                # update the queue tree
-                #self.Semaphore.release()
-                self.process_queue.clicked()
-                #self.Semaphore.acquire()
         debug.dprint("TERMINAL: leaving kill()")
         return True
 
@@ -519,32 +403,17 @@ class ProcessManager: #dbus.service.Object):
             retval = True
         if not self.task_completed:
             err = _("Confirm: Kill the Running Process")
-            dialog = Gtk.MessageDialog(self.window, Gtk.DialogFlags.MODAL,
-                                    Gtk.MessageType.QUESTION,
-                                    Gtk.ButtonsType.YES_NO, err)
-            result = dialog.run()
-            dialog.destroy()
+            result = message_dialog(self.window, Gtk.MessageType.QUESTION, Gtk.ButtonsType.YES_NO, err)
             if result != Gtk.ResponseType.YES:
                 debug.dprint("TERMINAL: confirm_delete(); stopping delete")
                 return True
             debug.dprint("TERMINAL: confirm_delete(); confirmed")
-            if self.kill_process():
-                self.task_completed = True
+            self.kill_process()
         # hide the window. if retval is false it'll be destroyed soon.
         self.window.hide()
         self.window_visible = False
-        # now also seems like the only good time to clean up.
-        debug.dprint("TERMINAL: cleaning up zombie emerge processes")
-        while True:
-            try:
-                m = os.wait() # wait for any child processes to finish
-                debug.dprint("TERMINAL: process %s finished, status %s" % m)
-            except OSError as e:
-                if e.args[0] == 10: # 10 = no process to kill
-                    break
-                debug.dprint("TERMINAL: OSError %s" % e)
-                break
-        debug.dprint("TERMINAL: done cleaning up emerge processes")
+        # ask for it again the next time
+        self.password = None
         return retval
 
     def force_buffer_write_timer(self):
@@ -566,12 +435,10 @@ class ProcessManager: #dbus.service.Object):
         #                    %(self.line_num, self.badpassword_linenum,str(self.badpassword_check)))
         if self.badpassword_check and self.badpassword_linenum == self.line_num:
             debug.dprint("TERMINAL: newline(); checking for a bad password...")
-            #if self.line_buffer.startswith("Sorry, try again."):
             if  config.Config.isBadPassword(self.line_buffer):
                 debug.dprint("TERMINAL: newline(); found a bad password...deleting bad password")
-                if hasattr(self, 'password'):
-                    #delete it so it gets a new one
-                    del self.password
+                #delete it so it gets a new one
+                self.password = None
             # check is done reset to False
             self.badpassword_check = False
             debug.dprint("TERMINAL: newline(); bad password check complete...resetting bad_password_check = False")
@@ -589,15 +456,6 @@ class ProcessManager: #dbus.service.Object):
                 if self.callback_armed:
                     self.do_callback()
                     self.callback_armed = False
-
-        #~ if config.Config.isUnmerge(self.line_buffer):
-            #~ tag = 'emerge'
-            #~ if not self.file_input:
-                #~ self.set_statusbar(self.line_buffer[:-1])
-                #~ self.resume_line = self.line_buffer
-                #~ if self.callback_armed:
-                    #~ self.do_callback()
-                    #~ self.callback_armed = False
 
         elif config.Config.isAction(self.line_buffer):
             if not self.term.tab_showing[TAB_INFO]:
@@ -627,9 +485,8 @@ class ProcessManager: #dbus.service.Object):
             # then set the callback to return the category/package to update the db
             #debug.dprint("TERMINAL: update(); checking info line: %s" %self.process_buffer)
             if (not self.file_input) and config.Config.isMerged(self.line_buffer):
-                self.callback_package = self.line_buffer.split()[1]
                 self.callback_armed = True
-                debug.dprint("TERMINAL: update(); Detected sucessfull merge of package: " + self.callback_package)
+                debug.dprint("TERMINAL: update(); Detected sucessfull merge: " + self.line_buffer)
             #else:
                 #debug.dprint("TERMINAL: update(); merge not detected")
 
@@ -670,17 +527,14 @@ class ProcessManager: #dbus.service.Object):
 
     def update(self):
         """ Add text to the buffer """
-        # stores line of text in buffer
-        # if the string is locked, we'll get it on the next round
-        #cr_flag = False   # Carriage Return flag
-        if self.reader.string_locked:
+        if not self.window: # it was destroyed
+            return False
+        # check it before getting the string, to not miss the end of the file
+        file_done = self.file_input and not self.reader.file_input
+        text = self.reader.take_string()
+        if not self.window_visible and not self.file_input:
             return True
-        if not self.window_visible:
-            self.reader.string = ''
-            return True
-        # lock the string
-        self.reader.string_locked = True
-        for char in self.reader.string:
+        for char in text:
             if char:
                 ord_char = ord(char)
                 #if ord_char <=31 or (ord_char >=127 and ord_char<=160):
@@ -711,7 +565,7 @@ class ProcessManager: #dbus.service.Object):
                         self.first_cr = True
                     self.cr_flag = False
                 # catch portage escape sequences for colour and terminal title
-                if self.catch_seq and ord_char != 27:
+                if self.catch_seq and (ord_char != 27 or self.escape_seq[:1] in (']', 'k')):
                     self.escape_seq += char
                     if self.escape_seq.startswith('['):
                         # xterm escape sequence. terminated with:
@@ -734,17 +588,17 @@ class ProcessManager: #dbus.service.Object):
                             self.catch_seq = False
                             self.term.parse_escape_sequence(self.escape_seq)
                             self.escape_seq = ''
+                    elif self.escape_seq in ('(', ')'):
+                        pass # character set selection, has one more character
                     else: # don't know how to handle this - stop now
                         self.catch_seq = False
                         self.term.parse_escape_sequence(self.escape_seq)
                         self.escape_seq = ''
                 elif ord_char == 27:
-                    if self.escape_seq.startswith("k"):
-                        self.escape_seq += char
-                    else:
-                        self.catch_seq = True
-                        self.term.append(TAB_PROCESS, self.process_buffer, None)
-                        self.process_buffer = ''
+                    self.catch_seq = True
+                    self.escape_seq = ''
+                    self.term.append(TAB_PROCESS, self.process_buffer, None)
+                    self.process_buffer = ''
                 elif char == '\b' : # backspace
                     # this is used when portage prints ">>> Updating Portage Cache"
                     # it uses backspaces to update the number. So on each update
@@ -761,11 +615,11 @@ class ProcessManager: #dbus.service.Object):
                     self.b_flag = True
                     #debug.dprint("TERMINAL: self.b_flag = True, setting self.overwrite_till_nl = True")
                     self.overwrite_till_nl = True
-                elif ord(char) == 13:  # carriage return
+                elif ord_char == 13:  # carriage return
                     self.cr_flag = True
                     #self.cr_count += 1
                     #debug.dprint("TERMINAL: update(); <cr> detected, self.cr_count = %d, self.lastchar = %d" %(self.cr_count, ord(self.lastchar)))
-                elif 32 <= ord_char <= 127 or ord_char == 10: # no unprintable
+                elif char.isprintable() or char in '\t\n': # no unprintable
                     self.process_buffer += char
                     self.line_buffer += char
                     if ord_char == 10: # newline
@@ -793,133 +647,86 @@ class ProcessManager: #dbus.service.Object):
                     self.process_buffer = ''
                 self.force_buffer_write = False
                 GLib.timeout_add(200, self.force_buffer_write_timer)
-                # perhaps sudo is waiting for a password
-                # note: the prompt is set to "Password:" in the command string
-                # to override any default.
-                if self.line_buffer.startswith("Password:"):
-                    self.do_password_popup()
-        self.reader.string = ""
         #debug.dprint("TERMINAL: update() checking file input/reader finished")
-        if self.file_input and not self.reader.file_input: # reading file finished
+        if file_done: # reading file finished
             debug.dprint("LOG: update()... end of file input... cleaning up")
-            self.term.view_buffer[TAB_PROCESS].set_modified(False)
+            self.term.append(TAB_PROCESS, self.process_buffer)
+            self.reset_buffer_update()
             self.finish_update()
+            self.term.view_buffer[TAB_PROCESS].set_modified(False)
             self.set_statusbar(_("*** Log loading complete : %s") % self.filename)
             self.reader.f.close()
             self.file_input = False
-        # unlock the string
-        self.reader.string_locked = False
+        # perhaps sudo is waiting for a password
+        if not text and self.password_needed():
+            self.do_password_popup()
         return True
+
+    def password_needed(self):
+        """returns True if the current line is a password prompt from
+        a command that runs other commands as a different user"""
+        return (self.reader.process_running and not self.killed
+                and PASSWORD_PROMPT.match(self.line_buffer) is not None
+                and re.search(r"\b(sudo|doas|pkexec|su)\b", self.process_queue.get_command()) is not None)
 
     def do_password_popup(self):
         """ Pops up a dialog asking for the users password """
-        if hasattr(self, 'password'): # have already entered password, forward it
+        # show the prompt, and forget it to not ask twice
+        if self.overwrite_till_nl:
+            self.term.overwrite(TAB_PROCESS, self.line_buffer)
+        else:
+            self.term.append(TAB_PROCESS, self.process_buffer)
+        self.process_buffer = ''
+        self.line_buffer = ''
+        if self.password is not None: # have already entered password, forward it
             debug.dprint("TERMINAL: do_password_popup: forwarding previously-entered password to sudo")
             self.forward_password()
             return
         debug.dprint("TERMINAL: do_password_popup: asking for user's password")
-        dialog = Gtk.Dialog(title="Password Required",
-                            transient_for=self.window,
-                            flags=Gtk.DialogFlags.MODAL | Gtk.DialogFlags.DESTROY_WITH_PARENT)
-        dialog.add_button(_("_Cancel"), Gtk.ResponseType.CANCEL)
-        dialog.get_content_area().set_spacing(10)
-        #dialog.set_has_separator(False)
-        dialog.set_border_width(10)
-        command = self.process_queue.get_command()
-        #if command.startswith('sudo '):
-        if 'sudo -p "Password:'  in command:
-            command = command[command.index('sudo -p "Password:')+21:]
-            label = Gtk.Label(_("'sudo -p Password: ' requires your user password to perform the command:\n'%s'")
-                            % command)
-        elif command.startswith('sudo '):
-            command = command[command.index('sudo ')+5:]
-            label = Gtk.Label(_("'sudo: ' requires your user password to perform the command:\n'%s'")
-                            % command)
-
-        elif 'su -c ' in command:
-            command = command[command.index('su -c ')+6:]
-            label = Gtk.Label(_("'su' requires the root password to perform the command:\n'%s'")
-                            % command)
-        elif command.startswith('su '):
-            command = command[command.index('su ')+3:]
-            label = Gtk.Label(_("'su' requires the root password to perform the command:\n'%s'")
-                            % command)
-        else:
-            label = Gtk.Label(_("Password Required to perform the command:\n'%s'")
-                            % command)
-        dialog.get_content_area().pack_start(label, True, True, 0)
-        label.show()
-        hbox = Gtk.Box()
-        label = Gtk.Label(_("Password: "))
-        entry = Gtk.Entry()
-        entry.set_property("visibility", False) # password mode
-        entry.connect("activate", self.get_password_cb, dialog)
-        hbox.pack_start(label, False, False, 0)
-        hbox.pack_start(entry, True, True, 0)
-        dialog.get_content_area().pack_start(hbox, True, True, 0)
-        hbox.show_all()
-        result = dialog.run()
-        debug.dprint("TERMINAL: do_password_popup(): result %s" % result)
-        dialog.destroy()
-        if result == Gtk.ResponseType.CANCEL:
+        process = self.reader.process
+        password = ask_password(self.process_queue.get_command(), self.window)
+        if not self.window or not self.reader.process_running or self.reader.process is not process:
+            debug.dprint("TERMINAL: do_password_popup: too late, the process has finished")
+        elif password is None:
             self.kill_process()
-            #self.write_to_term('\x03') # control-C
             self.term.append(TAB_PROCESS, '^C')
             # reset resume to false since emerge had not been called yet
             self.set_resume(False)
-
-    def get_password_cb(self, entrywidget, entrydialog):
-        """ Callback to get new password from the entry dialog"""
-        self.password = b64encode(entrywidget.get_text())
-        self.forward_password()
-        entrydialog.response(1)
+        else:
+            self.password = password
+            self.forward_password()
 
     def forward_password(self):
         """ Callback to pass a password to the terminal process """
-        if self.reader.fd:
-            try:
-                os.write(self.reader.fd, b64decode(self.password) + '\n')
-            except OSError:
-                debug.dprint(" * TERMINAL: forward_password(): Error forwarding password!")
+        if self.reader.write(self.password + '\n'):
             self.term.append(TAB_PROCESS, '********')
             # set flag to watch for a bad password string
             self.badpassword_check = True
             self.badpassword_linenum = self.line_num + 1
             debug.dprint(" * TERMINAL: forward_password(): setting badpassword_check = True")
         else:
-            debug.dprint("TERMINAL: forward_password(): reader has no open file descriptor, skipping")
+            debug.dprint("TERMINAL: forward_password(): Error forwarding password!")
 
     def on_pty_keypress(self, widget, event):
         """Catch keypresses in the terminal process window, and forward
         them on to the emerge process.
         """
-        #debug.dprint("TERMINAL: on_pty_keypress(): string %s" % event.string)
-        self.write_to_term(event.string)
+        if not self.reader.process_running or not event.string:
+            return
+        self.reader.write(event.string)
         if event.string == "\003":
             debug.dprint("TERMINAL: on_pty_keypress(): cntl-c detected")
             # set the resume sensitive & set the queue icon to killed
-            self.was_killed()
             self.killed = True
-
-    def write_to_term(self, text=''):
-        """Forward text to the terminal process. Very low tech."""
-        if self.reader.fd:
-            try:
-                os.write(self.reader.fd, text)
-                return True
-            except OSError as e:
-                debug.dprint(" * TERMINAL: write_to_term(): Error '%s' writing text '%s'"
-                        % (e, text))
-                return False
+            self.was_killed()
 
     def set_file_name(self, line):
         """extracts the ebuild name and assigns it to self.filename"""
-        x = line.split("/")
-        y = x[1].split(" ")
-        name = y[0]
-        self.filename = name + "." + self.term.view_buffer_types[TAB_PROCESS]
-        debug.dprint("TERMINAL: New ebuild detected, new filename: " + self.filename)
-        return
+        # e.g. ">>> Emerging (1 of 2) sys-libs/zlib-1.3::gentoo"
+        match = re.search(r"/([^\s/:]+)", line)
+        if match:
+            self.filename = match.group(1) + "." + self.term.view_buffer_types[TAB_PROCESS]
+            debug.dprint("TERMINAL: New ebuild detected, new filename: " + self.filename)
 
     def set_statusbar(self, string):
         """Update the statusbar without having to use push and pop."""
@@ -947,30 +754,21 @@ class ProcessManager: #dbus.service.Object):
     def process_done(self, *args):
         """ Remove the finished process from the queue, and
         start the next one if there are any more to be run"""
-        debug.dprint("TERMINAL: process_done(): process id: %s" % os.getpid())
-        debug.dprint("TERMINAL: process_done(): process group id: %s" % os.getpgrp())
-        debug.dprint("TERMINAL: process_done(): parent process id: %s" % os.getppid())
-
-        # reset to None, so next one starts properly
-        self.reader.fd = None
-        # clean up finished emerge process
-        try:
-            m = os.waitpid(self.pid, 0) # wait for any child processes to finish
-            debug.dprint("TERMINAL: process %s finished, status %s" % m)
-        except OSError as e:
-            if not e.args[0] == 10: # 10 = no process to kill
-                debug.dprint("TERMINAL: OSError %s" % e)
+        if not self.window:
+            return
+        # get the last of the output
+        self.update()
+        if self.reader.exit_status:
+            self.Failed = True
+        self.task_completed = True
         # if the last process was killed, stop until the user does something
         if self.killed:
             # display message that process has been killed
             killed_string = _(KILLED_STRING)
             self.term.append_all(killed_string,True)
             self.set_statusbar(killed_string[:-1])
-            self.reader.string = ''
             self.reset_buffer_update()
-            # remove stored password
-            #if hasattr(self, 'password'):
-                #del self.password
+            self.process_queue.done(KILLED)
             debug.dprint("TERMINAL: process_done; self.killed = True, returning")
             return
 
@@ -990,7 +788,6 @@ class ProcessManager: #dbus.service.Object):
             self.process_queue.done(FAILED)
         else:
             self.process_queue.done(COMPLETED)
-        self.task_completed = True
 
     def do_callback(self):
         # try to get a callback
@@ -1004,10 +801,8 @@ class ProcessManager: #dbus.service.Object):
     def extract_num(self, line):
         """extracts the number of packages from the 'emerge (x of y) cat/package
         for setting the resume menu entries"""
-        first = line.index("(") + 1
-        last = line.index(")")
-        num = line[first:last].split()
-        return int(num[2]) - int(num[0])
+        match = re.search(r"\((\d+) of (\d+)\)", line)
+        return int(match.group(2)) - int(match.group(1)) if match else 0
 
     def set_resume(self, active):
         """sets the resume menu to the desired state,
@@ -1037,27 +832,21 @@ class ProcessManager: #dbus.service.Object):
         total = datetime.timedelta()
         for line in output.split("\n"):
             if config.Config.ebuild_re.match(line):
-                tokens = line.split(']')
-                tokens = tokens[1].split()
-                tmp_name = portage_lib.get_name(tokens[0])
-                name = ""
-                # We want to get rid of the version number in the package name
-                # because if a user is upgrading from, for instance, mozilla 1.4 to
-                # 1.5, there's a good chance the build times will be pretty close.
-                # So, we want to match only on the name
-                for j in range(0, len(tmp_name)):
-                    if tmp_name[j] == "-" and tmp_name[j+1].isdigit():
-                        break
-                    else:
-                        name += tmp_name[j]
-                package_list.append(name)
+                match = re.search(r"\]\s+\S+/(\S+)", line)
+                if match:
+                    # We want to get rid of the version number in the package name
+                    # because if a user is upgrading from, for instance, mozilla 1.4 to
+                    # 1.5, there's a good chance the build times will be pretty close.
+                    # So, we want to match only on the name
+                    package_list.append(re.sub(r"-\d.*", "", match.group(1)))
         if len(package_list) > 0:
             for package in package_list:
                 try:
                     curr_estimate = estimate(package)
-                except:
+                except BadLogFile as e:
+                    debug.dprint("TERMINAL: estimate_build_time(); %s" % e)
                     return None
-                if curr_estimate != None:
+                if curr_estimate is not None:
                     total += curr_estimate
                 else:
                     self.term.append(TAB_PROCESS, _(
@@ -1066,15 +855,14 @@ class ProcessManager: #dbus.service.Object):
                             "to calculate estimated build times " \
                             "accurately.\n"), 'note')
                     return None
+            hours, seconds = divmod(total.seconds, 3600)
             self.term.append(TAB_PROCESS, _(
                         "*** Based on the build history of these packages " \
                         "on your system, I can estimate that emerging them " \
                         "usually takes, on average, " \
                         "%(days)d days, %(hours)d hrs, %(minutes)d mins, and %(seconds)d secs.\n") %
-                        {'days': total.seconds // (24 * 3600),\
-                         'hours': (total.seconds % (24 * 3600)) // 3600,\
-                         'minutes': ((total.seconds % (24 * 3600))  % 3600) //  60,\
-                         'seconds': ((total.seconds % (24 * 3600))  % 3600) %  60}, 'note')
+                        {'days': total.days, 'hours': hours,
+                         'minutes': seconds // 60, 'seconds': seconds % 60}, 'note')
             self.term.append(TAB_PROCESS, _(
                         "*** Note: If you have a lot of programs running on " \
                         "your system while porthole is emerging packages, " \
@@ -1110,14 +898,10 @@ class ProcessManager: #dbus.service.Object):
         debug.dprint("LOG: Entering do_open")
         if not self.directory:
             self.set_directory()
-        try:
-            FileSel(self.title + _(": Open log File")).run(self.window,
-                                                        self.directory+"*.log",
-                                                        self.open_ok_func)
-        except:
-            FileSel(self.title + _(": Open log File")).run(None,
-                                                        self.directory+"*.log",
-                                                        self.open_ok_func)
+        FileSel(self.title + _(": Open log File")).run(self.window or config.Mainwindow,
+                                                       self.directory,
+                                                       self.open_ok_func,
+                                                       Gtk.FileChooserAction.OPEN, "*.log")
         debug.dprint("LOG: leaving do_open")
 
     def do_save_as(self, widget):
@@ -1126,7 +910,7 @@ class ProcessManager: #dbus.service.Object):
         if not self.directory:
             self.set_directory()
         if self.set_save_buffer():
-            result = self.check_buffer_saved(self.buffer_to_save, False)
+            self.check_buffer_saved(self.buffer_to_save, False)
         else:
             debug.dprint("TERMINAL: Error: buffer is already saved")
 
@@ -1139,7 +923,7 @@ class ProcessManager: #dbus.service.Object):
             self.do_save_as(widget)
         else:
             if self.set_save_buffer():
-                result = self.check_buffer_saved(self.buffer_to_save, True)
+                self.check_buffer_saved(self.buffer_to_save, True)
             else:
                 debug.dprint("LOG: set_save_buffer error")
 
@@ -1157,11 +941,7 @@ class ProcessManager: #dbus.service.Object):
         if (not self.filename or filename != self.filename):
             if os.path.exists(filename):
                 err = _("Ovewrite existing file '%s'?")  % filename
-                dialog = Gtk.MessageDialog(self.window, Gtk.DialogFlags.MODAL,
-                                           Gtk.MessageType.QUESTION,
-                                           Gtk.ButtonsType.YES_NO, err)
-                result = dialog.run()
-                dialog.destroy()
+                result = message_dialog(self.window, Gtk.MessageType.QUESTION, Gtk.ButtonsType.YES_NO, err)
                 if result != Gtk.ResponseType.YES:
                     return False
 
@@ -1179,237 +959,108 @@ class ProcessManager: #dbus.service.Object):
             # no directory was specified, so we are making one up
             debug.dprint("LOG: directory not specified, setting to default: %s" %config.Prefs.LOG_FILE_DIR)
             self.directory = config.Prefs.LOG_FILE_DIR
-            ##self.directory = get_user_home_dir()
-            ##if os.access(self.directory + "/.porthole", os.F_OK):
-            ##    if not os.access(self.directory + "/.porthole/logs", os.F_OK):
-            ##        debug.dprint("LOG: Creating logs directory in " + self.directory +
-            ##               "/.porthole/logs")
-            ##        os.mkdir(self.directory + "/.porthole/logs")
-            ##    self.directory += "/.porthole/logs/"
-                #os.chdir(self.directory)
 
     def pretty_name(self):
         """pre-assigns generic filename & serial #"""
         debug.dprint("LOG: Entering pretty_name")
+        if not self.directory: # just in case it is not set
+            self.set_directory()
         # check if filename set and set the extension to the correct buffer type
-        if self.filename and self.filename[:7] != "Untitled":
-            filename = os.path.basename(self.filename)
-            filename = filename.split(".")
-            newname = filename[0]
-            for x in filename[1:-1]:
-                newname += ("." + x)
-            self.filename = newname + "." + self.buffer_type
-            debug.dprint(self.filename)
-            return self.filename
+        if self.filename:
+            filename = os.path.splitext(self.filename)[0] + "." + self.buffer_type
+            # save it where the logs are, unless the user selected another directory
+            return os.path.join(self.directory, filename)
         else: # Untitlted filename
-            if not self.directory: # just in case it is not set
-                self.set_directory()
-            if self.untitled_serial == -1:
-                self.untitled_serial = 1
-            else:
-                self.untitled_serial += 1
-            filename = ("Untitled-%d.%s" % (self.untitled_serial, self.buffer_type))
-            while os.path.exists(filename): # find the next available filename
-                self.untitled_serial += 1
-                filename = ("Untitled-%d.%s" % (self.untitled_serial, self.buffer_type))
-            return filename
+            while True: # find the next available filename
+                self.untitled_serial = max(self.untitled_serial, 0) + 1
+                filename = os.path.join(self.directory, "Untitled-%d.%s" % (self.untitled_serial, self.buffer_type))
+                if not os.path.exists(filename):
+                    return filename
 
     def fill_buffer(self, filename):
         """loads a file into the reader.string"""
         debug.dprint("LOG: Entering fill_buffer")
+        try:
+            f = open(filename, encoding='utf-8', errors='replace')
+        except OSError as e:
+            err = _("Cannot open file '%(filename)s': %(errmsg)s") % {"filename": filename, "errmsg": e.strerror}
+            message_dialog(self.window, Gtk.MessageType.INFO, Gtk.ButtonsType.OK, err)
+            return False
         self.clear_buffer(None)
+        self.reset_buffer_update()
         self.warning_count = 0
         self.caution_count = 0
-        self.set_statusbar(_("*** Loading File : %s") % self.filename)
-        try:
-            self.reader.f = open(filename)
-        except OSError as xxx_todo_changeme1:
-            (errnum, errmsg) = xxx_todo_changeme1.args
-            d = {"filename" : filename, "errmsg" : errmsg}
-            err = _("Cannot open file '%(filename)s': %(errmsg)s") % d
-            dialog = Gtk.MessageDialog(self.window, Gtk.DialogFlags.MODAL,
-                                       Gtk.MessageType.INFO,
-                                       Gtk.ButtonsType.OK, err)
-            result = dialog.run()
-            dialog.destroy()
-            return False
-
+        self.set_statusbar(_("*** Loading File : %s") % filename)
         self.file_input = True
-        self.reader.file_input = True
+        self.reader.start_file(f)
         return True
 
     def save_buffer(self):
         """save the contents of the buffer"""
         debug.dprint("LOG: Entering save_buffer")
-        result = False
-        have_backup = False
         if not self.filename:
             return False
 
         bak_filename = self.filename + "~"
+        have_backup = False
         try:
             os.rename(self.filename, bak_filename)
-        except OSError as xxx_todo_changeme2:
-            (errnum, errmsg) = xxx_todo_changeme2.args
-            if errnum != errno.ENOENT:
-                d = {"filename" : self.filename, "bak_filename" : bak_filename, "errmsg" : errmsg}
-                err = _("Cannot back up '%(filename)s' to '%(bak_filename)s': %(errmsg)s") % d
-                dialog = Gtk.MessageDialog(self.window, Gtk.DialogFlags.MODAL,
-                                           Gtk.MessageType.INFO,
-                                           Gtk.ButtonsType.OK, err)
-                dialog.run()
-                dialog.destroy()
-                return False
+            have_backup = True
+        except FileNotFoundError:
+            pass
+        except OSError as e:
+            d = {"filename" : self.filename, "bak_filename" : bak_filename, "errmsg" : e.strerror}
+            err = _("Cannot back up '%(filename)s' to '%(bak_filename)s': %(errmsg)s") % d
+            message_dialog(self.window, Gtk.MessageType.INFO, Gtk.ButtonsType.OK, err)
+            return False
 
-        have_backup = True
         self.set_statusbar(_("*** saving file: %s") % self.filename)
+        start, end = self.buffer_to_save.get_bounds()
+        text = self.buffer_to_save.get_text(start, end, False)
+        if self.buffer_num == TAB_PROCESS:
+            # strip the line numbers
+            text = re.sub(r"^\d{6,} ", "", text, flags=re.MULTILINE)
         try:
-            file = open(self.filename, "w")
-            # if buffer is "Process" strip line numbers
-            if self.buffer_num == TAB_PROCESS:
-                start = self.buffer_to_save.get_start_iter()
-                while not start.is_end():
-                    end = start.copy(); end.forward_line()
-                    chars = self.buffer_to_save.get_text(start, end, False)
-                    file.write(chars[7:])
-                    chars = ""
-                    start.forward_line()
+            with open(self.filename, "w", encoding='utf-8') as file:
+                file.write(text)
+        except OSError as e:
+            err = _("Error writing to '%s': %s") % (self.filename, e.strerror)
+            message_dialog(self.window, Gtk.MessageType.INFO, Gtk.ButtonsType.OK, err)
+            if have_backup:
+                try:
+                    os.rename(bak_filename, self.filename)
+                except OSError as e:
+                    d = {"filename" : self.filename, "bak_filename" : bak_filename, "errmsg" : e.strerror}
+                    err = _("Can't restore backup file '%(filename)s' to '%(bak_filename)s': %(errmsg)s\nBackup left as '%(bak_filename)s'") % d
+                    message_dialog(self.window, Gtk.MessageType.INFO, Gtk.ButtonsType.OK, err)
+            return False
 
-            else: # save the entire buffer
-                start, end = self.buffer_to_save.get_bounds()
-                chars = self.buffer_to_save.get_text(start, end, False)
-                file.write(chars)
-
-            file.close()
-            self.buffer_to_save.set_modified(False)
-            result = True
-        except OSError as xxx_todo_changeme3:
-            (errnum, errmsg) = xxx_todo_changeme3.args
-            err = ("Error writing to '%s': %s") % (self.filename, errmsg)
-            dialog = Gtk.MessageDialog(self.window, Gtk.DialogFlags.MODAL,
-                                       Gtk.MessageType.INFO,
-                                       Gtk.ButtonsType.OK, err)
-            dialog.run()
-            dialog.destroy()
-
-        if not result and have_backup:
-            try:
-                os.rename(bak_filename, self.filename)
-            except OSError as xxx_todo_changeme:
-                (errnum, errmsg) = xxx_todo_changeme.args
-                d = {"filename" : self.filename, "bak_filename" : bak_filename, "errmsg" : errmsg}
-                err = _("Can't restore backup file '%(filename)s' to '%(bak_filename)s': %(errmsg)s\nBackup left as '%(bak_filename)s'") % d
-                dialog = Gtk.MessageDialog(self.window, Gtk.DialogFlags.MODAL,
-                                           Gtk.MessageType.INFO,
-                                           Gtk.ButtonsType.OK, err)
-                dialog.run()
-                dialog.destroy()
-
+        self.buffer_to_save.set_modified(False)
         self.set_statusbar(_("*** File saved : %s") % self.filename)
         debug.dprint("LOG: Buffer saved, exiting")
-        return result
+        return True
 
     def check_buffer_saved(self, _buffer, save = False):
         """checks if buffer has been modified before saving again"""
         debug.dprint("LOG: Entering check_buffer_saved")
         self.filename = self.pretty_name()
+        cancel = [("gtk-cancel", Gtk.ResponseType.CANCEL)]
         if _buffer.get_modified():
             if save:
                 msg = _("Save log to '%s'?") % self.filename
-                dialog = Gtk.MessageDialog(self.window, Gtk.DialogFlags.MODAL,
-                                           Gtk.MessageType.QUESTION,
-                                           Gtk.ButtonsType.YES_NO, msg)
-                dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
-                result = dialog.run()
-                dialog.destroy()
+                result = message_dialog(self.window, Gtk.MessageType.QUESTION, Gtk.ButtonsType.YES_NO, msg, cancel)
                 if result == Gtk.ResponseType.YES:
-                    if self.filename:
-                        return self.save_buffer()
-                    return self.save_as_buffer()
+                    return self.save_buffer()
                 elif result == Gtk.ResponseType.NO:
                     return self.save_as_buffer()
-                else:
-                    return False
-            else: # save_as
-                    return self.save_as_buffer()
-        else:
-            msg = "Buffer already saved &/or has not been modified: Proceed?"
-            dialog = Gtk.MessageDialog(self.window, Gtk.DialogFlags.MODAL,
-                                       Gtk.MessageType.QUESTION,
-                                       Gtk.ButtonsType.YES_NO, msg)
-            dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
-            result = dialog.run()
-            dialog.destroy()
-            if result == Gtk.ResponseType.YES:
-                return self.save_as_buffer()
-            elif result == Gtk.ResponseType.NO:
                 return False
-            else:
-                return False
+            return self.save_as_buffer()
+        msg = _("Buffer already saved &/or has not been modified: Proceed?")
+        result = message_dialog(self.window, Gtk.MessageType.QUESTION, Gtk.ButtonsType.YES_NO, msg, cancel)
+        if result == Gtk.ResponseType.YES:
+            return self.save_as_buffer()
+        return False
 
     def clear_buffer( self, *widget ):
         self.term.clear_buffers()
         self.filename = None
-
-
-
-# very out of date!
-#~ if __name__ == "__main__":
-
-    #~ def callback():
-        #~ """ Print a message to display that callbacks are working"""
-        #~ debug.dprint("TERMINAL: Callback caught...")
-
-    #~ DATA_PATH = "/usr/share/porthole/"
-
-    #~ from sys import argv, exit, stderr
-    #~ from getopt import getopt, GetoptError
-    #~ import utils.debug
-
-    #~ try:
-        #~ opts, args = getopt(argv[1:], "lvd", ["local", "version", "debug"])
-    #~ except GetoptError, e:
-        #~ print >>stderr, e.msg
-        #~ exit(1)
-
-    #~ for opt, arg in opts:
-        #~ if opt in ('-l', "--local"):
-            #~ # running a local version (i.e. not installed in /usr/*)
-            #~ DATA_PATH = ""
-        #~ elif opt in ('-v', "--version"):
-            #~ # print version info
-            #~ print "Porthole-Terminal " + version
-            #~ exit(0)
-        #~ elif opt in ('-d', "--debug"):
-            #~ debug.debug = True
-            #~ debug.dprint("Debug printing is enabled")
-    #~ # change dir to your data path
-    #~ if DATA_PATH:
-        #~ from os import chdir
-        #~ chdir(DATA_PATH)
-    #~ # make sure gtk lets threads run
-    #~ Gtk.threads_init()
-    #~ # setup our app icon
-    #~ myicon = GdkPixbuf.Pixbuf.new_from_file("pixmaps/porthole-icon.png")
-    #~ Gtk.Window.set_default_icon_list([myicon])
-    #~ # load prefs
-    #~ prefs_additions = [
-        #~ ["DATA_PATH",DATA_PATH],
-        #~ ["APP",None],
-        #~ ["i18n_DIR",None],
-        #~ ["RUN_LOCAL",None]
-    #~ ]
-    #~ prefs = utils.PortholePreferences(prefs_additions)
-    #~ env = utils.environment()
-    #~ # to test the above classes when run standalone
-    #~ test = ProcessManager(env, prefs)
-    #~ test.title = "Porthole-Terminal"
-    #~ test.process_queue.add("kde (-vp)", "emerge -vp kde", callback)
-    #~ # un-comment the next line to get the queue to show up
-    #~ test.process_queue.add("gnome (-vp)", "emerge -vp gnome", callback)
-    #~ test.process_queue.add("gtk+ (-vp)", "emerge -vp gtk+", callback)
-    #~ test.process_queue.add("bzip2 (-v)", "emerge -v bzip2", callback)
-    #~ # start the program loop
-    #~ Gtk.mainloop()
-    #~ # save the prefs to disk for next time
-    #~ prefs.save()

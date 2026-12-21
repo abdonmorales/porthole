@@ -21,7 +21,7 @@
     Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 '''
 import os
-import types
+from gettext import gettext as _
 
 from porthole import backends
 from porthole.utils import debug
@@ -56,21 +56,24 @@ class SetListReader(CommonReader):
         for filename in filenames:
             debug.dprint("READERS: SetListReader(); filename is: " + filename)
             key =get_set_name(filename)
-            if key not in list(self.pkg_dict.keys()):
+            if key not in self.pkg_dict:
                 self.pkg_dict[key] = {}
                 self.pkg_count[key] = 0
 
             for atom in db.userconfigs.get_source_atoms('SETS', filename):
                 debug.dprint("READERS: SetListReader(); atom.name is: " + atom.name)
                 self.count += 1
-                if self.cancelled: self.done = True; return
+                if self.cancelled:
+                    self.done = True
+                    return
                 self.pkg_dict[key][atom.name] = db.db.get_package(atom.name)
                 if self.pkg_dict[key][atom.name] == None:
                     self.pkg_dict[key][atom.name] = Package(atom.name)
-                self.pkg_count[key] += 1
 
         self.pkg_dict_total = 0
         for key in self.pkg_count:
+            # there can be more than one atom for a package
+            self.pkg_count[key] = len(self.pkg_dict[key])
             self.pkg_dict_total += self.pkg_count[key]
             if self.pkg_dict[key] == {}:
                 pkg = Package(_("None"))

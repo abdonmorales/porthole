@@ -22,254 +22,225 @@
     Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 """
 
-import gi
+# This file is also run as a stand alone script by the su client to change the
+# configuration files when porthole itself does not run as root.  Because of
+# that it may only import modules from the standard library.
 
-gi.require_version('Gtk', '3.0')
-import codecs
+import argparse
 import datetime
 import os
-import os.path
+import pwd
 import re
 import sys
+import tempfile
 
-from gi.repository import Gtk
+version = 1.2
 
-try: # >=portage 2.2 modules
-    import portage.const as portage_const
-except: # portage 2.1.x modules
-    try:
-        #import portage
-        import portage_const
-    except ImportError:
-        sys.exit(_('Could not find portage module.\n'
-             'Are you sure this is a Gentoo system?'))
+# set by the --debug option when running as a script
+debug = False
 
-#debug = False
-debug = True
-version = 1.1
 
 def dprint(message):
     """Print debug message if debug is true."""
     if debug:
         print(message)
 
-def Header(filename):
+def config_dir():
+    """ return portage's user config directory """
+    return os.path.join(os.environ.get('PORTAGE_CONFIGROOT') or '/', 'etc', 'portage')
+
+def chk_filename(filename):
+    """ return True if filename is one of the files that this module is allowed
+        to change.  It runs as root, so it must not write to any other file. """
+    filename = os.path.normpath(filename)
+    root = os.path.normpath(config_dir())
+    if os.path.commonpath([root, os.path.abspath(filename)]) != root or not os.path.isabs(filename):
+        return False
+    # the first part is the name of the file or the directory for that type
+    kind = os.path.relpath(filename, root).split(os.sep)[0]
+    return kind in ('sets', 'make.conf') or kind.startswith('package.')
+
+def make_conf_file(property=''):
+    """ return the make.conf file that defines the property, make.conf could
+        be a directory with several files """
+    path = os.path.join(config_dir(), 'make.conf')
+    if not os.path.isdir(path):
+        return path
+    files = []
+    for dirpath, dirnames, filenames in os.walk(path):
+        dirnames[:] = [d for d in dirnames if not d.startswith('.')]
+        files += [os.path.join(dirpath, f) for f in filenames
+                  if not f.startswith('.') and not f.endswith(('~', '.bak'))]
+    files.sort()
+    for filename in reversed(files):  # portage uses the last definition
+        if MakeConf(filename).has_property(property):
+            return filename
+    return files[-1] if files else os.path.join(path, 'porthole')
+
+def header(filename):
     """creates a file creation header including:
         # filename
         # name of this program filename
         # program version
         # date & time of creation
-        # login username"""
-
-    header = "#########################################################################\n" + \
-            ("# $Header: %s created by Porthole's set_config.py v: %s, %s, %s Exp $\n" \
-            %(filename, str(version), datetime.datetime.today().strftime("%Y/%m/%d %H:%M:%S"), os.getlogin()))
-    dprint("SET_CONFIG: Header(); new header:\n%s" % header)
-    dprint("SET_CONFIG: Header(); end header:")
-    return header
-
+        # username"""
+    try:
+        user = pwd.getpwuid(int(os.environ.get('SUDO_UID', os.getuid()))).pw_name
+    except (KeyError, ValueError):
+        user = str(os.getuid())
+    return ["#########################################################################",
+            "# $Header: %s created by Porthole's set_config.py v: %s, %s, %s Exp $"
+            % (filename, version, datetime.datetime.today().strftime("%Y/%m/%d %H:%M:%S"), user),
+            ""]
 
 def get_configlines(filename):
     """gets the contents of the input filename if it exists and returns the lines as a list.
         if the file did not exist then it initializes the list with a creation header"""
-    if os.access(filename, os.F_OK): # if file exists
-        dprint("SET_CONFIG:  get_configlines(); filename -- os.access OK:%s" % filename)
-        configfile = open(filename)
-        configlines = configfile.readlines()
-        configfile.close()
-    else:
-        dprint("SET_CONFIG:  get_configlines(); new file: %s" % filename)
-        configlines = Header(filename).split('\n')
-    return configlines
+    if os.path.exists(filename):
+        with open(filename, encoding='utf-8', errors='surrogateescape') as configfile:
+            return configfile.read().splitlines()
+    dprint("SET_CONFIG: get_configlines(); new file: %s" % filename)
+    return header(filename)
 
-def chk_permission(filename):
-    """checks for write permission on input filename"""
-    if not os.access(os.path.split(filename)[0], os.W_OK):
-        dprint(" * SET_CONFIG: set_user_config(): no write access to '%s'. " \
-              "Perhaps the user is not root?" % os.path.split(filename)[0])
-        return False
-    return True
+def write_file(filename, text):
+    """ replace the contents of the file, either completely or not at all """
+    filename = os.path.realpath(filename)  # do not replace a link by a file
+    directory = os.path.dirname(filename)
+    os.makedirs(directory, exist_ok=True)
+    try:
+        info = os.stat(filename)
+    except FileNotFoundError:
+        info = None
+    fd, tempname = tempfile.mkstemp(prefix='.porthole-', dir=directory)
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8', errors='surrogateescape') as f:
+            f.write(text)
+            f.flush()
+            if info:
+                if (info.st_uid, info.st_gid) != (os.geteuid(), os.getegid()):
+                    os.fchown(f.fileno(), info.st_uid, info.st_gid)
+                os.fchmod(f.fileno(), info.st_mode & 0o7777)
+            else:
+                os.fchmod(f.fileno(), 0o644)
+            os.fsync(f.fileno())
+        os.replace(tempname, filename)
+    except BaseException:
+        os.unlink(tempname)
+        raise
 
-def group_by_blanklines(configlines):
-    """group lines by separation blank lines to keep entries and their comments together
-        input: list of text lines
-        returns a tuple of lists"""
-    x=0
-    groups={}
-    groups[x]=[]
-    for s in configlines:
-        groups[x].append(s)
-        if s == '\n':
-            x += 1
-            groups[x]=[]
-    return groups
+def package_name(atom):
+    """ return the category/package part of an atom that may have a version """
+    name = re.split(r'[:\[]', atom.lstrip('<>=!~*'))[0]
+    return re.sub(r'-\d+(\.\d+)*[a-z]?(_(pre|p|beta|alpha|rc)\d*)*(-r\d+)?\*?$', '', name)
 
-def rm_dbl_nl(a):
-    """removes multiple consecutive null string list entries and returns a cleaned list
-            @a = input list"""
-    dprint("SET_CONFIG: rm_dbl_nl(); a= %s" %str(a))
-    r=[]
-    for x in range(len(a)-1):
-        if a[x] == '' and a[x+1] == '':
-            continue
-        r.append(a[x])
-    r.append(a[x+1])
-    dprint("SET_CONFIG: rm_dbl_nl(); returning r= %s" %str(r))
-    return r
+def change_flags(line, add, remove):
+    """ return the line, an "atom flag flag ... # comment" string, with the
+        flags in remove removed and those in add added, or None if no flags are
+        left """
+    text, sep, comment = line.partition('#')
+    atom, *flags = text.split()
+    add = [flag.lstrip('+') for flag in add]
+    unwanted = set(remove) | set(add) | {'+' + flag for flag in add}
+    flags = [flag for flag in flags if flag not in unwanted] + add
+    if not flags:
+        return None
+    return ' '.join([atom] + flags) + ('  ' + sep + comment if sep else '')
 
-def remove_flag(flag, line):
-    # just in case there are multiple entries for the same flag
-    if not line:
-        return line
-    while flag in line:
-        line.remove(flag)
-        dprint("SET_CONFIG: remove_flag(); removed '%s' from line" % flag)
-    return line
-
-def set_user_config(filename, name='', ebuild='', comment = '', add=[], remove=[], delete=[]):
+def set_user_config(filename, name='', ebuild='', comment='', add=(), remove=()):
     """
-    Adds <name> or '=' + <ebuild> to <filename> with flags <add>.
+    Adds <name> or <ebuild> to <filename> with flags <add>.
     If an existing entry is found, items in <remove> are removed and <add> is added.
-    
+
     If <name> and <ebuild> are not given then lines starting with something in
     remove are removed, and items in <add> are added as new lines.
+
+    Returns True if successful.
     """
     dprint("SET_CONFIG: set_user_config(): filename = '%s'" % filename)
-    if not chk_permission(filename):
+    if not chk_filename(filename):
+        print("SET_CONFIG: '%s' is not a portage configuration file" % filename, file=sys.stderr)
         return False
-    dprint(" * SET_CONFIG: set_user_config(): filename = " + filename)
-    configlines = get_configlines(filename)
-    config = [line.split() for line in configlines]
-    if not name:
-        name =  ebuild
-    done = False
-    # Check if there is already a line to append to
-    for line in config:
-        if not line: continue
-        #dprint("SET_CONFIG: checking line: "  + str(line) )
-        if line[0] == name and line[0] not in remove:
-            done = True
-            dprint("SET_CONFIG: found line for '%s'" % name)
-            for flag in remove:
-                line = remove_flag(flag, line)
-            for flag in add:
-                if flag.startswith('+'):
-                    dprint("SET_CONFIG: FIXME! removed leading '+' from %s flag" % flag)
-                    flag = flag[1:]
-                # check for and remove existing occurance(s) of flag
-                line = remove_flag(flag, line)
-                if flag not in line:
-                    line.append(flag)
-                    dprint("SET_CONFIG: added '%s' to line" % flag)
-                elif '+' + flag in line:
-                    dprint("SET_CONFIG: removing existing '+' from '%s' flag" % flag)
-                    line = remove_flag('+' + flag, line)
-                    line.append(flag)
-                    dprint("SET_CONFIG: added '%s' flag" % flag)
+    for item in (name, ebuild, *add, *remove):
+        if re.search(r'[\s#"\'\\$`]', item):
+            print("SET_CONFIG: illegal value '%s'" % item, file=sys.stderr)
+            return False
+    atom = name or ebuild
+    lines = get_configlines(filename)
 
-            if not line[1:]: # if we've removed everything and added nothing
-                config[config.index(line)] = []
-        elif line[0] in remove:
-            config[config.index(line)] = []
-            dprint("SET_CONFIG: removed line '%s'" % ' '.join(line))
-            done = True
-    if not done: # it did not find a matching line to modify
-        if "package.use" in filename or "package.keywords" in filename:
-            if add:
-                config.append([name] + add)
-                dprint("SET_CONFIG: added line '%s'" % ' '.join(config[-1]))
-            elif ebuild:
-                # Probably tried to modify by ebuild but was listed by package.
-                # Do a pass with the package name just in case
-                pkg = ebuild
-                while pkg[0] in ["<",">","=","!","*"]: # remove any leading atoms
-                    pkg = pkg[1:]
-                import portage
-                cplist = portage.catpkgsplit(pkg) or portage.catsplit(pkg)
-                dprint("SET_CONFIG: cplist = " + str(cplist))
-                if not cplist or len(cplist) < 2:
-                    dprint("SET_CONFIG: issues with '%s'" % pkg)
-                    return
-                cp = cplist[0] + "/" + cplist[1]
-                dprint("SET_CONFIG: couldn't find '%s', trying '%s' in stead" % (ebuild, cp))
-                return set_user_config(filename, name=cp, remove=remove)
-        else: # package.mask/unmask: list of names to add
-            config.extend([[item] for item in add])
-            dprint("SET_CONFIG: added %d lines to %s" % (len(add), file))
-        done = True
-    # add one blank line to end (so we end with a \n)
-    config.append([''])
-    configlines = [' '.join(line) for line in config]
-    configlines = rm_dbl_nl(configlines)
-    configtext = '\n'.join(configlines)
-    configfile = open(filename, 'w')
-    configfile.write(configtext)
-    configfile.close()
+    def change(atom):
+        """ change the lines for atom, return True if there were any """
+        found = False
+        for number, line in enumerate(lines):
+            words = line.split()
+            if not words or words[0] != atom:
+                continue
+            if atom in remove:
+                lines[number] = None
+            elif not found:
+                lines[number] = change_flags(line, add, remove)
+            else:  # the flags were added to the first line
+                lines[number] = change_flags(line, (), [*add, *remove])
+            found = True
+        return found
+
+    if atom:
+        found = change(atom)
+        if not found and add:
+            if comment:
+                lines.append('# ' + ' '.join(comment.split()))
+            lines.append(change_flags(atom, add, ()))
+        elif not found and ebuild:
+            # Probably tried to modify by ebuild but was listed by package.
+            # Do a pass with the package name just in case
+            change(package_name(ebuild))
+    else:
+        # list of names without flags, e.g. package.mask
+        for number, line in enumerate(lines):
+            words = line.split()
+            if words and words[0] in remove:
+                lines[number] = None
+        present = {line.split()[0] for line in lines if line and line.split()}
+        new = [item for item in add if item not in present]
+        if new and comment:
+            lines.append('# ' + ' '.join(comment.split()))
+        lines += new
+    write_file(filename, ''.join(line + '\n' for line in lines if line is not None))
     return True
 
-def set_package_mask(filename, name='', ebuild='', comment='', add=[], remove=[]):
-    """routine to handle adding/removing entries in package.mask files which should have multple lines to add/delete"""
-    dprint("SET_CONFIG:  set_package_mask(): filename = '%s'" % filename)
-    if not chk_permission(filename):
-        return False
-    #dprint(" * SET_CONFIG: set_package_mask(): filename = " + filename)
-    configlines =  get_configlines(filename)
-    groups = group_by_blanklines(configlines)
-
-    # do some more stuff
-
-    configtext = '\n'.join(configlines)
-    configfile = open(filename, 'w')
-    configfile.write(configtext)
-    configfile.close()
-    return True
-
-def set_make_conf(property, add=[], remove=[], replace=''):
+def set_make_conf(property, add=(), remove=(), replace=''):
     """
     Sets a variable in make.conf.
     If remove: removes elements of <remove> from variable string.
     If add: adds elements of <add> to variable string.
     If replace: replaces entire variable string with <replace>.
-    
-    if remove contains the variable name, the whole variable is removed.
-    
+
     e.g. set_make_conf('USE', add=['gtk', 'gtk2'], remove=['-gtk', '-gtk2'])
-    e.g. set_make_conf('ACCEPT_KEYWORDS', remove='ACCEPT_KEYWORDS')
     e.g. set_make_conf('PORTAGE_NICENESS', replace='15')
+
+    Returns True if successful, the old file is saved with a .bak extension.
     """
     dprint("SET_CONFIG: set_make_conf()")
-    if not os.access(portage_const.MAKE_CONF_FILE, os.W_OK):
-        dprint(" * SET_CONFIG: set_make_conf(): no write access to '%s'. " \
-              "Perhaps the user is not root?" % portage_const.MAKE_CONF_FILE)
+    if not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', property):
+        print("SET_CONFIG: illegal property '%s'" % property, file=sys.stderr)
         return False
-    makefile = MakeConf(portage_const.MAKE_CONF_FILE)
-    values = makefile.read_property(property)
-    if remove:
-        for element in remove:
-            while element in values:
-                values.remove(element)
-                dprint("SET_CONFIG: removed '%s' from %s" % (element, property))
-    if add:
-        if property not in makefile.properties:
-            dprint("SET_CONFIG: set_make_conf(): makefile does not have key '%s'. Creating..." % property)
-            makefile.add_string_property(property, "")
-        for element in add:
-            if element not in values:
-                values.append(element)
-                dprint("SET_CONFIG: added '%s' to %s" % (element, property))
-        values.sort()
+    for item in (*add, *remove, replace):
+        # these would end the string, or be executed when a shell reads the file
+        if re.search(r'["\\$`\n]', item):
+            print("SET_CONFIG: illegal value '%s'" % item, file=sys.stderr)
+            return False
+    makefile = MakeConf(make_conf_file(property))
     if replace:
-        values = [replace]
-        dprint("SET_CONFIG: setting %s to '%s'" % (property, replace))
-    # Now write to make.conf, keeping comments, unparsed lines and line order intact
-    if not makefile.backup_file(): # just saves a copy with ".bak" on the end
-        return False
-    return makefile.write_property(property, values)
+        values = replace.split()
+    else:
+        values = [value for value in makefile.read_property(property) if value not in remove]
+        values += [value for value in add if value not in values]
+    makefile.write_property(property, values)
+    return True
 
 
 class MakeConf:
     """Make_config
-    A /etc/make.conf file parsing, modifying, saving class module for porthole
+    A /etc/portage/make.conf file parsing, modifying, saving class module for porthole
 
     Copyright (C) 2005 - 2008 Brian Dolbec,
         Gunnar Wrobel <wrobel@gentoo.org>
@@ -278,269 +249,98 @@ class MakeConf:
         # Author(s): Gunnar Wrobel <wrobel@gentoo.org>
     And then modified and extended for porthole's use by Brian Dolbec
     """
-    # define some re's
-    regex = {'USE': re.compile(r'USE\s*=\s*"([^"]*)"'),
-                    'PORTDIR_OVERLAY': re.compile(r'PORTDIR_OVERLAY\s*=\s*"([^"]*)"'),
-                    'PORTAGE_NICENESS': re.compile('PORTAGE_NICENESS\\s*=\\s*([0-9]*)\\s*\n')
-    }
 
-    def __init__(self, path, config = None, overlays = None):
-
+    def __init__(self, path):
         self.path = path
-        self.config = config
-        if self.config:
-            self.storage = config['storage']
-        else:
-            self.storage = ''
         self.data = ''
-        self.db = overlays
-        self.overlays = []
-        self.extra = []
-        self.properties = []
+        if os.path.exists(path):
+            with open(path, encoding='utf-8', errors='surrogateescape') as f:
+                self.data = f.read()
 
-    def create_re(self, property):
-        """creates the property reg expression and saves it to 
-        the regex dictionary for use"""
-        if property not in self.regex:
-            self.regex[property] = re.compile((r'%s\s*=\s*"([^"]*)"') %property)
+    def _find(self, property):
+        """ return the match object for the last definition of property, or None """
+        pattern = (r'^[ \t]*(?:export[ \t]+)?%s=(?:"((?:[^"\\]|\\.)*)"|\'([^\']*)\'|([^\s"\'#]*))'
+                   % re.escape(property))
+        match = None
+        for match in re.finditer(pattern, self.data, re.MULTILINE | re.DOTALL):
+            pass
+        return match
 
-    def add_overlay(self, overlay):
-        '''Add an overlay to make.conf.'''
-        self.overlays.append(overlay)
-        self.write_overlay()
-
-    def delete_overlay(self, overlay):
-        '''Delete an overlay from make.conf.'''
-        self.overlays = [i
-                         for i in self.overlays
-                         if i.name != overlay.name]
-        self.write_overlay()
-
-    def read_overlay(self):
-        '''Read the list of registered overlays from /etc/make.conf.'''
-        if self.data == '':
-            self.content()
-        if self.data > '':
-            overlays = self.regex['PORTDIR_OVERLAY'].search(self.data)
-            if not overlays:
-                raise Exception('MAKE_CONF: read_overlay(); Did not find a PORTDIR_OVERLAY entry in file ' +
-                                self.path +'! Did you specify the correct file?')
-            overlays = [i.strip()
-                        for i in overlays.group(1).split('\n')
-                        if i.strip()]
-
-            if self.db == None: # we do not have the layman db
-                return overlays
-            for i in overlays:
-                if i[:len(self.storage)] == self.storage:
-                    oname = os.path.basename(i)
-                    if  oname in list(self.db.keys()):
-                        self.overlays.append(self.db[oname])
-                    else:
-                        # These are additional overlays that we dont know
-                        # anything about. The user probably added them manually
-                        self.extra.append(i)
-                else:
-                    # These are additional overlays that we dont know anything
-                    # about. The user probably added them manually
-                    self.extra.append(i)
-        return self.overlays + self.extra
+    def has_property(self, property):
+        """ return True if the property is defined in the file """
+        return self._find(property) is not None
 
     def read_property(self, property):
-        '''Read the list of USE flags from /etc/make.conf.'''
-        if self.data == '':
-            self.content()
-        if property not in self.regex:
-            self.create_re(property)
-        if self.data > '':
-            mylist = self.regex[property].search(self.data)
-            if not mylist:
-                raise Exception('MAKE_CONF: read_property(); Did not find a ' + property + ' entry in file ' +
-                                self.path +'! Did you specify the correct file?')
-            values = [i.strip()
-                        for i in mylist.group(1).split()
-                        if i.strip()]
-            while '\\' in values:
-                values.remove('\\')
-        else:
-            values = []
-            self.data = property + '=""\n'
-        #dprint("SET_CONFIG: MakeConf read_property \n%s %s = %s" % (property, len(values), values))
-        return values
-
-    def write_overlay(self):
-        '''  Write the list of registered overlays to /etc/make.conf.'''
-        def prio_sort(a, b):
-            '''Sort by priority.'''
-            if a.priority < b.priority:
-                return -1
-            elif a.priority > b.priority:
-                return 1
-            return 0
-
-        self.overlays.sort(prio_sort)
-
-        paths = []
-        for i in self.overlays:
-            paths.append(path((self.storage, i.name, )))
-        overlays = 'PORTDIR_OVERLAY="\n'
-        overlays += '\n'.join(paths) + '\n'
-        overlays += '$PORTDIR_OVERLAY\n'
-        overlays += '\n'.join(self.extra)
-        overlays += '"'
-        content = self.OVERLAY_re.sub(overlays, self.data)
-        if not self.OVERLAY_re.search(content):
-            raise Exception('MAKE_CONF: write_overlay(); failed to set a proper PORTDIR_OVERLAY entry '
-                            'in file ' + self.path +'! Did not overwrite the file.')
-        self.write_file(content)
-        return True
-
-    def write_file(self, content, backup = False):
-        """Write the content to the pre-determined path"""
-        path = self.path
-        if backup:
-            path += '.bak'
-        try:
-            make_conf = codecs.open(path, 'w', 'utf-8')
-            make_conf.write(content)
-            make_conf.close()
-        except Exception as error:
-            raise Exception('MAKE_CONF: write_file(); Failed to write "' + path + '".\nError was:\n'
-                            + str(error))
-        return True
+        """ return the value of the property as a list of words """
+        match = self._find(property)
+        if not match:
+            return []
+        value = next(group for group in match.groups() if group is not None)
+        return value.replace('\\\n', ' ').split()
 
     def write_property(self, property, values):
-        '''  Write the list of property values to /etc/make.conf.'''
-        #dprint("SET_CONFIG: MakeConf write_property \n%s' %s = %s" % (property, len(values), values))
-        new = property +'="'
-        line = ''
-        for i in values:
-            if len(line) > 60:
-                new += line + '\n'
-                line = i + ' '
-            else:
-                line += i + ' '
-        new += line +'"\n'
-        #dprint("SET_CONFIG: MakeConf write_property \n%s' = %s" % (property, new))
-        content = self.regex[property].sub(new, self.data)
-        if not self.regex[property].search(content):
-            raise Exception('MAKE_CONF: write_property(); failed to set a proper ' + property +' entry '
-                            'in file ' + self.path +'! Did not overwrite the file.')
-        self.write_file(content)
-        return True
+        """ write the list of property values to the file and keep a copy of
+            the old file """
+        lines = ['']
+        for value in values:
+            if len(lines[-1]) > 60:
+                lines.append('')
+            lines[-1] += (' ' if lines[-1] else '') + value
+        new = '%s="%s"' % (property, '\n     '.join(lines))
+        match = self._find(property)
+        if match:
+            content = self.data[:match.start()] + new + self.data[match.end():]
+        else:
+            content = self.data
+            if content and not content.endswith('\n'):
+                content += '\n'
+            content += new + '\n'
+        if os.path.exists(self.path):
+            write_file(self.path + '.bak', self.data)
+        write_file(self.path, content)
+        self.data = content
 
-    def content(self):
-        '''Returns the content of the /etc/make.conf file.'''
-        if os.path.isfile(self.path):
-            try:
-                make_conf = codecs.open(self.path, 'r', 'utf-8')
-                self.data = make_conf.read()
-                make_conf.close()
-            except Exception as error:
-                raise Exception('MAKE_CONF: content(); Failed to read "' + self.path + '".\nError was:\n'
-                                + str(error))
-            self.get_property_list()
 
-    def backup_file(self):
-        """backs up the file specified by the initialized path"""
-        self.content()
-        self.write_file(self.data, backup = True)
-        return True
+def main(argv):
+    """ run as a script, returns the exit status """
+    global debug
+    parser = argparse.ArgumentParser(prog='set_config.py', description="Change portage's user configuration")
+    parser.add_argument('-v', '--version', action='version', version='set_config.py %s' % version)
+    parser.add_argument('-d', '--debug', action='store_true')
+    parser.add_argument('-f', dest='file', required=True, help="file to change, or make.conf")
+    parser.add_argument('-n', dest='name', default='', help="package name")
+    parser.add_argument('-e', dest='ebuild', default='', help="ebuild")
+    parser.add_argument('-c', dest='comment', default='')
+    parser.add_argument('-a', dest='add', action='append', default=[], help="flag or line to add")
+    parser.add_argument('-r', dest='remove', action='append', default=[], help="flag or line to remove")
+    parser.add_argument('-p', dest='property', default='', help="make.conf variable")
+    parser.add_argument('-R', dest='replace', default='', help="new value of the make.conf variable")
+    options = parser.parse_args(argv)
+    debug = options.debug
+    try:
+        if options.file == 'make.conf':
+            okay = set_make_conf(options.property, options.add, options.remove, options.replace)
+        else:
+            okay = set_user_config(options.file, options.name, options.ebuild, options.comment,
+                                   options.add, options.remove)
+    except OSError as e:
+        print("SET_CONFIG: %s" % e, file=sys.stderr)
+        okay = False
+    return 0 if okay else 1
 
-    def get_property_list(self):
-        """returns a list of the detected properties in the file"""
-        if self.data == '':
-            self.content()
-        self.properties = []
-        lines = self.data.split('\n')
-        for line in lines:
-            if not line.startswith('#'):
-                if '=' in line:
-                    self.properties.append(line.split('=')[0])
-
-    def get_properties(self):
-        """Parses /etc/make.conf into a dictionary of items with
-            dict[setting] = properties list"""
-        if not self.properties:
-            self.get_property_list()
-        for propertiy in self.properties:
-                if property == 'PORTDIR_OVERLAY':
-                    dict[property] = self.read_overlay()
-                else:
-                    dict[property] = self.read_property(property)
-        return dict
-
-    def add_string_property(self, property, value):
-        """Adds the new property and its value to the loaded file data"""
-        self.data += ('\n' +property + '=' + value +'\n')
-
-    def add_num_property(self, property, value):
-        """Adds the new property and its value to the loaded file data"""
-        self.data += ('\n' +property + '=' + str(value) +'\n')
+def command_options(**kwargs):
+    """ return the list of command line options for main(), the keywords are
+        file, name, ebuild, comment, add, remove, property and replace """
+    letters = {'file': 'f', 'name': 'n', 'ebuild': 'e', 'comment': 'c', 'add': 'a',
+               'remove': 'r', 'property': 'p', 'replace': 'R'}
+    options = []
+    for key, value in kwargs.items():
+        for item in value if isinstance(value, (list, tuple)) else [value]:
+            if item:
+                # the values may start with a '-', so keep them in the same word
+                options.append('-' + letters[key] + item)
+    return options
 
 
 if __name__ == "__main__":
-
-    DATA_PATH = "/usr/share/porthole/"
-
-    from getopt import GetoptError, getopt
-    from sys import argv, exit, stderr
-
-    try:
-        opts, args = getopt(argv[1:], "lvdf:n:e:a:r:p:c:R:P", ["local", "version", "debug"])
-    except GetoptError as e:
-        print(e.msg, file=stderr)
-        exit(1)
-
-    file = ""
-    name = ""
-    ebuild = ""
-    add = []
-    remove = []
-    property = ''
-    replace = ''
-    comment = ''
-
-    for opt, arg in opts:
-        dprint(str(opt) + ' ' + str(arg))
-        if opt in ('-l', "--local"):
-            # running a local version (i.e. not installed in /usr/*)
-            DATA_PATH = os.getcwd() + "/"
-        elif opt in ('-v', "--version"):
-            # print version info
-            dprint("set_config.py " + str(version))
-            exit(0)
-        elif opt in ('-d', "--debug"):
-            debug = True
-            dprint("Debug printing is enabled")
-        elif opt in ('-f'):
-            file = arg
-            dprint("file = %s" %file)
-        elif opt in ('-n'):
-            name = arg
-            dprint("name = %s" %name)
-        elif opt in ('-e'):
-            ebuild = arg
-            dprint("ebuild = %s" %ebuild)
-        elif opt in ('-a'):
-            add.append(arg)
-            dprint("add list = %s" % str(add))
-        elif opt in ('-r'):
-            remove.append(arg)
-            dprint("remove = %s" % str(remove))
-        elif opt in ('-p'):
-            property = arg
-            dprint("property = %s" % str(property))
-        elif opt in ('-R'):
-            replace = arg
-            dprint("replace = %s" % str(replace))
-        elif opt in ('-c'):
-            comment = arg
-            dprint("comment = %s" % str(comment))
-
-    if 'make.conf' in file:
-        set_make_conf(property, add, remove, replace)
-    elif 'package.mask' in file:
-        set_package_mask(file, name, ebuild, comment, remove)
-    else:
-        set_user_config(file, name, ebuild, comment, add, remove)
+    sys.exit(main(sys.argv[1:]))

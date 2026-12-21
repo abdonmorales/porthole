@@ -22,29 +22,23 @@
 '''
 
 
-import gi
+from gettext import gettext as _
 
-gi.require_version('Gtk', '3.0')
-from gi.repository import Gtk
-
-from porthole import backends, config
-from porthole.loaders.loaders import decode_text, get_textfile, load_web_page
+from porthole import config
+from porthole.backends import portage_lib
+from porthole.loaders.loaders import get_textfile, load_web_page
 from porthole.utils import debug
+from porthole.utils.glade import load_glade
 from porthole.version import copyright, version
 
-portage_lib = backends.portage_lib
+HOMEPAGE = "https://porthole.sourceforge.net"
 
 class AboutDialog:
     """Class to hold about dialog and functionality."""
 
     def __init__(self):
         # setup glade
-        self.gladefile = config.Prefs.DATA_PATH + 'glade/about.glade' #config.Prefs.use_gladefile
-        self.wtree = Gtk.Builder()
-
-        self.wtree.set_translation_domain(config.Prefs.APP)
-
-        self.wtree.add_objects_from_file(self.gladefile, ["about_dialog"])
+        self.wtree = load_glade("about.glade", "about_dialog")
         # register callbacks
         callbacks = {"on_ok_clicked" : self.ok_clicked,
                      "on_homepage_clicked" : self.homepage_clicked}
@@ -54,13 +48,21 @@ class AboutDialog:
         self.copyright.set_label(copyright)
         self.authorview = self.wtree.get_object('authorview')
         self.licenseview = self.wtree.get_object('licenseview')
-        license_file = portage_lib.settings.portdir + "/licenses/GPL-2"
-        author_file = config.Prefs.AUTHORS
-        self.licenseview.get_buffer().set_text(decode_text(get_textfile(license_file)))
-        self.authorview.get_buffer().set_text(decode_text(get_textfile(author_file)))
+        # the last one is porthole's own copy
+        self.show_file(self.licenseview, portage_lib.settings.portdir + "/licenses/GPL-2", config.Prefs.COPYING)
+        self.show_file(self.authorview, config.Prefs.AUTHORS)
         window = self.wtree.get_object("about_dialog")
         window.set_title(_("About Porthole %s") % version)
         debug.dprint("ABOUT: Showing About dialog")
+
+    def show_file(self, view, *filenames):
+        """Show the first of the files that can be read"""
+        for filename in filenames:
+            try:
+                view.get_buffer().set_text(get_textfile(filename))
+                return
+            except OSError as e:
+                debug.dprint("ABOUT: show_file(); %s" % e)
 
     def ok_clicked(self, widget):
         """Get rid of the about dialog!"""
@@ -68,4 +70,4 @@ class AboutDialog:
 
     def homepage_clicked(self, widget):
         """Open Porthole's Homepage!"""
-        load_web_page("http://porthole.sourceforge.net")
+        load_web_page(HOMEPAGE)

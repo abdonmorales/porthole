@@ -179,6 +179,7 @@
                                         </child>
                                       </object>
                                       <packing>
+                                        <property name="expand">True</property>
                                         <property name="position">2</property>
                                       </packing>
                                     </child>
@@ -279,6 +280,7 @@
                                 <property name="visible">True</property>
                               </object>
                               <packing>
+                                <property name="expand">True</property>
                                 <property name="position">2</property>
                               </packing>
                             </child>
@@ -311,6 +313,7 @@
                                 <property name="visible">True</property>
                               </object>
                               <packing>
+                                <property name="expand">True</property>
                                 <property name="padding">12</property>
                                 <property name="position">1</property>
                               </packing>
@@ -707,6 +710,7 @@
                             <property name="receives_default">False</property>
                           </object>
                           <packing>
+                            <property name="expand">True</property>
                             <property name="padding">12</property>
                             <property name="position">1</property>
                           </packing>
@@ -2878,6 +2882,7 @@ you wish to be pre-typed</property>
                         </child>
                       </object>
                       <packing>
+                        <property name="expand">True</property>
                         <property name="position">0</property>
                       </packing>
                     </child>
@@ -2898,6 +2903,7 @@ you wish to be pre-typed</property>
                             <property name="use_underline">True</property>
                           </object>
                           <packing>
+                            <property name="expand">True</property>
                             <property name="position">0</property>
                           </packing>
                         </child>
@@ -2912,6 +2918,7 @@ you wish to be pre-typed</property>
                             <property name="use_underline">True</property>
                           </object>
                           <packing>
+                            <property name="expand">True</property>
                             <property name="position">1</property>
                           </packing>
                         </child>
@@ -2926,6 +2933,7 @@ you wish to be pre-typed</property>
                             <property name="use_underline">True</property>
                           </object>
                           <packing>
+                            <property name="expand">True</property>
                             <property name="position">2</property>
                           </packing>
                         </child>
@@ -2940,6 +2948,7 @@ you wish to be pre-typed</property>
                             <property name="use_underline">True</property>
                           </object>
                           <packing>
+                            <property name="expand">True</property>
                             <property name="position">3</property>
                           </packing>
                         </child>
@@ -2972,6 +2981,7 @@ you wish to be pre-typed</property>
                             <property name="use_stock">True</property>
                           </object>
                           <packing>
+                            <property name="expand">True</property>
                             <property name="fill">False</property>
                             <property name="position">0</property>
                           </packing>
@@ -2986,6 +2996,7 @@ you wish to be pre-typed</property>
                             <property name="use_underline">True</property>
                           </object>
                           <packing>
+                            <property name="expand">True</property>
                             <property name="fill">False</property>
                             <property name="position">1</property>
                           </packing>
@@ -3000,6 +3011,7 @@ you wish to be pre-typed</property>
                             <property name="use_stock">True</property>
                           </object>
                           <packing>
+                            <property name="expand">True</property>
                             <property name="fill">False</property>
                             <property name="position">2</property>
                           </packing>
@@ -3045,6 +3057,7 @@ you wish to be pre-typed</property>
             </child>
           </object>
           <packing>
+            <property name="expand">True</property>
             <property name="position">2</property>
           </packing>
         </child>
@@ -3121,5 +3134,11 @@ you wish to be pre-typed</property>
         </child>
       </object>
     </child>
+    <action-widgets>
+      <action-widget response="-11">helpbutton1</action-widget>
+      <action-widget response="-10">applybutton1</action-widget>
+      <action-widget response="-6">cancelbutton1</action-widget>
+      <action-widget response="-5">okbutton1</action-widget>
+    </action-widgets>
   </object>
 </interface>

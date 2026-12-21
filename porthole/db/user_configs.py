@@ -21,78 +21,58 @@
     Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 '''
 
-import datetime
-
-id = datetime.datetime.now().microsecond
-print("USERCONFIGS: id initialized to ", id)
-
 import os
+from gettext import gettext as _
 
 from porthole import backends, config
 from porthole.backends import set_config
 from porthole.backends.utilities import read_bash, reduce_flags
 from porthole.dialogs.fileselector import FileSelector
-from porthole.sterminal import SimpleTerminal
-from porthole.utils.dispatcher import Dispatcher
+from porthole.utils import debug
+from porthole.utils.utils import is_root
 
 portage_lib = backends.portage_lib
-from porthole.utils import debug
 
 ## set up this module to act as a user configs data server,
 ## watch the user configs for changes and auto update
 
 CONFIG_TYPES = ['USE', 'KEYWORDS', 'MASK', 'UNMASK', 'SETS', 'PROVIDED']
-CONFIG_FILES = ['package.use', 'package.keywords', 'package.mask', 'package.unmask', 'sets', 'package.provided']
+CONFIG_FILES = ['package.use', 'package.accept_keywords', 'package.mask', 'package.unmask', 'sets', 'package.provided']
+# older names that portage still reads
+OLD_CONFIG_FILES = {'package.keywords': 'KEYWORDS'}
 
  # 'all' being a special atom to be replaced with no leading atom and no version info
 CONFIG_MASK_ATOMS = ['=',  '<', '>', '<=', '>=', 'all']
 
 def get_type(file):
-    if file:
-        mytype = set(file.split("/")).intersection(CONFIG_FILES)
-        if len(mytype) == 0:
-            debug.dprint("USER_CONFIGS: get_type(); failed to determine config type for: " + file)
-            return "Uknown"
+    """return the config type of the file, or None if it is not known"""
+    for part in file.split("/"):
+        if part in CONFIG_FILES:
+            return CONFIG_TYPES[CONFIG_FILES.index(part)]
+        if part in OLD_CONFIG_FILES:
+            return OLD_CONFIG_FILES[part]
+    debug.dprint("USER_CONFIGS: get_type(); failed to determine config type for: " + file)
+    return None
+
+def parse_flags(words):
+    """return the flags from the words after the atom of a line in package.use
+    'NAME: flag' is a different way to write 'name_flag' """
+    flags = []
+    prefix = ''
+    for word in words:
+        if word.endswith(':'):
+            prefix = word[:-1].lower() + '_'
+        elif word.startswith('-') and word != '-*':
+            flags.append('-' + prefix + word[1:])
         else:
-            return CONFIG_TYPES[CONFIG_FILES.index(mytype.pop())]
-
-def compare_atoms(a=None, b=None):
-    """Function to comare two (ConfigAtom)s and return a value representing the probable match
-    name being the most important, followed by version and atoms
-    0 = no match
-    1 = name only match
-    3 = name and version match
-    4 = name and atoms match
-    5 = name and value match
-    6 = name, version and atoms match
-    7 = name, version and value match
-    10 = considered a full match, as file not used for comaparison
-    """
-    match = 0
-    if a.name == b.name:
-        match = 1
-        if a.version == b.version:
-            match += 2
-        if a.atoms == b.atoms:
-            match += 3
-        if a.value == b.value:
-            match +=4
-    return match
-
-def cmp(a=None, b=None):
-    """comparison function for sorting ConfigAtoms"""
-    if a.name == b.name:
-        return 0
-    if a.name < b.name:
-        return -1
-    if a.name > b.name:
-        return 1
-    return 0
+            flags.append(prefix + word)
+    return flags
 
 
 class ConfigAtom:
     def __init__(self, name):
         self.name = name                        # pkg name
+        self.atom = ''                             # the complete atom as written in the file
         self.type = None                         # package.use, package.keywords, etc.
         self.version = ''                          # specific version if defined
         self.atoms = ''                            # any atoms if defined
@@ -111,23 +91,17 @@ class ConfigAtom:
         return self.__repr__()
 
     def acpv(self):
+        if self.atom:
+            return self.atom
         _acpv = self.atoms +self.name
         if self.version != '':
             _acpv = _acpv + '-'+ self.version
         return _acpv
 
-    def update(self, new):
-        self.name = new.name
-        self.type = new.type
-        self.version = new.version
-        self.atoms = new.atoms
-        self.value = new.value
-        self.file = new.file
-
 class UserConfigs:
     """get and store all user configs data"""
 
-    def __init__(self, go):
+    def __init__(self):
         debug.dprint("USER_CONFIGS: __init__()")
         # main index files
         self.db = {}
@@ -135,9 +109,10 @@ class UserConfigs:
         for mytype in CONFIG_TYPES:
             self.db[mytype] = {}
             self.sources[mytype] = {}
-        for file in CONFIG_FILES:
-            debug.dprint("USER_CONFIGS: __init__(); file = " + file)
-            self.load(os.path.join(portage_lib.settings.config_root, portage_lib.settings.user_config_dir,file))
+        root = os.path.join(portage_lib.settings.config_root, portage_lib.settings.user_config_dir)
+        # portage reads the older ones first
+        for file in [*OLD_CONFIG_FILES, *CONFIG_FILES, 'profile/package.provided']:
+            self.load(os.path.join(root, file))
 
     def load(self, myfilename, recursive = True):
         lines = []
@@ -147,14 +122,14 @@ class UserConfigs:
             dirlist.sort()
             debug.dprint("USER_CONFIGS: load(); dirlist = %s" %str(dirlist))
             for f in dirlist:
-                if not f.startswith("."):
+                if not f.startswith(".") and not f.endswith("~"):
                     self.load(os.path.join(myfilename, f), recursive)
-        else:
+        elif os.path.exists(myfilename):
             debug.dprint("USER_CONFIGS: load(); not a directory... so load the file: %s" %myfilename)
             lines = read_bash(myfilename)
             self.atomize(lines, myfilename, self.db, self.sources)
 
-    def atomize(self, lines, source, db = None, sources = None):
+    def atomize(self, lines, source, db, sources):
         """takes a list of items and creates db records of the package and values"""
         mytype = get_type(source)
         if mytype == None:
@@ -163,15 +138,20 @@ class UserConfigs:
             return
         debug.dprint("USER_CONFIGS: atomize(); source = %s, mytype = %s"  %(str(source),str(mytype)))
         for line in lines:
-            values = line.split()
+            values = line.partition('#')[0].split()
+            if not values:
+                continue
             name,atoms, version = portage_lib.split_atom_pkg( values[0] )
+            if not name:  # e.g. a @set, or an error in the file
+                debug.dprint("USER_CONFIGS: atomize(); no package atom: %s" % line)
+                continue
             atom = ConfigAtom(name)
+            atom.atom = values[0]
             atom.atoms = atoms
             atom.version = version
             atom.file = source
             atom.type = mytype
-            atom.value = values[1:]
-            #debug.dprint("USER_CONFIGS: atomize(); new atom: " + str(atom.name))
+            atom.value = parse_flags(values[1:]) if mytype == 'USE' else values[1:]
             # index by name
             if name in db[mytype]:
                 db[mytype][name].append(atom)
@@ -184,27 +164,20 @@ class UserConfigs:
                 sources[mytype][source] = [atom]
 
     def get_atom(self, mytype, name = None, ebuild = None):
-        """searches for a package name and or ebuild version
-            and returns the atom or None if not found"""
-        result = []
+        """returns a list of the atoms for a package name or the package of an ebuild"""
         if mytype not in CONFIG_TYPES:
-            return result
-        if name and name != '':
-            if name in self.db[mytype]:
-                result = self.db[mytype][name]
-            #~ else:
-                #~ result = []
-        elif ebuild and ebuild != '':
-            #debug.dprint("USER_CONFIGS: get_atom(); ebuild = " + ebuild)
-            pkgname = portage_lib.get_full_name(ebuild)
-            #debug.dprint("USER_CONFIGS: get_atom(); pkgname = " + pkgname)
-            if pkgname in self.db[mytype]:
-                result = self.db[mytype][pkgname]
-            #~ else:
-                #~ result = []
-            # match ebuild version
-        #debug.dprint("USER_CONFIGS: get_atom(); result = " + str(result))
-        return result[:]
+            return []
+        if not name and ebuild:
+            name = portage_lib.get_full_name(ebuild)
+        return self.db[mytype].get(name, [])[:]
+
+    def get_matching_atoms(self, mytype, name = None, ebuild = None):
+        """returns a list of the atoms like get_atom(), but includes those with
+        wildcards, e.g. */* """
+        name = name or portage_lib.get_full_name(ebuild)
+        category = name.split('/')[0]
+        names = ['*/*', category + '/*', '*/' + name.split('/')[-1], name]
+        return [atom for item in names for atom in self.get_atom(mytype, item)]
 
     def get_types(self):
         """returns a list of the valid config types"""
@@ -218,22 +191,6 @@ class UserConfigs:
             myflags = myflags + atom.value
         myflags = reduce_flags(myflags)
         return myflags
-
-    def get_unmask(self, ebuild):
-        pass
-
-    def get_keywords(self, ebuild):
-        """returns a unique list of matching keywords configured for the ebuild"""
-        atoms = self.get_atom('KEYWORDS', None, ebuild)
-        keywords = []
-        for atom in atoms:
-            if atom.atoms != '':
-                # check for
-                pass
-            for x in atom.value:
-                if x not in keywords:
-                    keywords.append(x)
-        return keywords
 
     def get_user_config(self, mytype, name=None, ebuild=None):
         """
@@ -249,175 +206,114 @@ class UserConfigs:
         For package.use/keywords, a list of applicable flags is returned.
         For package.mask/unmask, a list containing the matching lines is returned.
         """
-        #debug.dprint("USER_CONFIGS: get_user_config('" + mytype + "')")
         masktypes = ['MASK', 'UNMASK']
-        othertypes = ['USE', 'KEYWORDS']
-        package_types = othertypes + masktypes
-        if mytype not in package_types:
-            #debug.dprint("USER_CONFIGS: get_user_config(): unsupported config mytype '%s'" % mytype)
+        if mytype not in ['USE', 'KEYWORDS'] + masktypes:
             return None
-        atoms = self.get_atom(mytype, name, ebuild)
-        dict = {}
-        if ebuild is not None:
+        if ebuild:
             result = []
-            if atoms == []:
-                return result
-            for atom in atoms:
-                acpv = atom.acpv()
-                match = portage_lib.xmatch('match-list', acpv, mylist=[ebuild])
-                if match:
+            for atom in self.get_matching_atoms(mytype, name, ebuild):
+                if portage_lib.xmatch('match-list', atom.acpv(), mylist=[ebuild]):
                     if mytype in masktypes:
-                        result.extend(acpv) # package.mask/unmask
+                        result.append(atom.acpv())
                     else:
-                        result.extend(atom.value[:]) # package.use/keywords
+                        result.extend(atom.value)
             return result
         if name:
-            target = portage_lib.xmatch('match-all', name)
-            for atom in atoms:
-                acpv = atom.acpv()
-                ebuilds = portage_lib.xmatch('match-all', acpv)
-                for ebuild in ebuilds:
-                    if ebuild in target:
-                        if ebuild in dict:
-                            dict[ebuild].extend(atom.value[:])
-                        else:
-                            dict[ebuild] = atom.value[:]
+            ebuilds = portage_lib.xmatch('match-all', name)
+            atoms = self.get_matching_atoms(mytype, name)
         else:
-            for atom in atoms:
-                acpv = atom.acpv()
-                ebuilds = portage_lib.xmatch('match-all', acpv)
-                for ebuild in ebuilds:
-                    if ebuild in dict:
-                        dict[ebuild].extend(atom.value[:])
-                    else:
-                        dict[ebuild] = atom.value[:]
-        return dict
+            ebuilds = None
+            atoms = [atom for matches in self.db[mytype].values() for atom in matches]
+        flags = {}
+        for atom in atoms:
+            acpv = atom.acpv()
+            if ebuilds is None:
+                matches = portage_lib.xmatch('match-all', acpv)
+            else:
+                matches = portage_lib.xmatch('match-list', acpv, mylist=ebuilds)
+            for ebuild in matches:
+                flags.setdefault(ebuild, []).extend(atom.value)
+        return flags
 
-    def set_user_config( self, mytype, name='', ebuild='', add='', remove='', callback=None, parent_window = None, *comment):
+    def get_target_file(self, mytype, atoms, adding, parent_window):
+        """returns the name of the file to change for a list of atoms (strings),
+        or None if there is nothing to change or if the user cancelled"""
+        # use the file that has the same atom, or else one for the same package
+        found = [atom for item in atoms
+                 for atom in self.get_atom(mytype, portage_lib.get_full_name(item))]
+        found.sort(key=lambda atom: atom.acpv() not in atoms)  # sort is stable
+        if found:
+            return found[0].file
+        if not adding:
+            return None
+        config_path = os.path.join(portage_lib.settings.config_root, portage_lib.settings.user_config_dir)
+        target = CONFIG_FILES[CONFIG_TYPES.index(mytype)]
+        for old_file, old_type in OLD_CONFIG_FILES.items():
+            if (old_type == mytype and not os.path.exists(os.path.join(config_path, target))
+                    and os.path.exists(os.path.join(config_path, old_file))):
+                target = old_file  # the user still uses it
+        target_path = os.path.join(config_path, target)
+        if not os.path.isdir(target_path):
+            return target_path
+        # there can be several files, bring up a file selector dialog
+        file_picker = FileSelector(parent_window or config.Mainwindow, os.path.join(target_path, target),
+                                   overwrite_confirm = False)
+        filename = file_picker.get_filename(_("Porthole: Please select the %s file to use") % target)
+        if not filename:
+            return None
+        return os.path.join(target_path, filename)
+
+    def set_user_config( self, mytype, name='', ebuild='', add='', remove='', callback=None, parent_window = None):
         """
-        Adds <name> or '=' + <ebuild> to <file> with flags <add>.
+        Adds <name> or <ebuild> to the file for <mytype> with flags <add>.
         If an existing entry is found, items in <remove> are removed and <add> is added.
         
         If <name> and <ebuild> are not given then lines starting with something in
         remove are removed, and items in <add> are added as new lines.
         """
-        #debug.dprint("USER_CONFIGS: set_user_config()")
-        self.set_callback = callback
-        self.set_type = mytype
-        command = ''
         if mytype not in CONFIG_TYPES:
             debug.dprint("USER_CONFIGS: set_user_config(): unsupported config mytype '%s'" % mytype)
             return False
-        config_path = os.path.join(portage_lib.settings.config_root, portage_lib.settings.user_config_dir)
-        # get an existing atom if one exists.  pass both name and ebuild, no need to check which one, I think
-        atom = self.get_atom(mytype, name, ebuild)
-        if atom == None or atom == []: # get a target file
-            file = target = CONFIG_FILES[CONFIG_TYPES.index(mytype)]
-            target_path = os.path.join(config_path, target)
-            debug.dprint("USER_CONFIGS: set_user_config(): target_path = " + target_path)
-            if os.path.isdir(target_path): # Then bring up a file selector dialog
-                if parent_window == None:
-                    parent_window = config.Mainwindow
-                file_picker = FileSelector(parent_window, os.path.join(target_path, target), overwrite_confirm = False)
-                file = file_picker.get_filename(_("Porthole: Please select the %s file to use") \
-                                                                %(target))
-                file = os.path.join(target_path, file)
-            else:
-                file = target_path
-            debug.dprint("USER_CONFIGS: set_user_config(): got a filename :) file = " + file)
-
-        else: # found one
-            file = atom[0].file
-            debug.dprint("USER_CONFIGS: set_user_config(): found an atom :) file = " + file)
-        self.set_file = file
-
-        if isinstance(add, list):
-            add = ' '.join(add)
-        if isinstance(remove, list):
-            remove = ' '.join(remove)
-        if not os.access(config_path, os.W_OK):
-            commandlist = [config.Prefs.globals.su, '"python', set_config.__file__ + ' -d -f ' + file]
-            if name != '':
-                commandlist.append('-n %s' %name)
-            if ebuild != '':
-                commandlist.append('-e %s' %ebuild)
-            comment = '' # for now. TODO add comment input dialog
-            commandlist.append('-c %s' %comment)
-            if add != '':
-                items = add.split()
-                for item in items:
-                    commandlist.append('-a %s' % item)
-            if remove != '':
-                items = remove.split()
-                for item in items:
-                    commandlist.append('-r %s' % item)
-            command = ' '.join(commandlist) + '"'
-            debug.dprint(" * USER_CONFIGS: set_user_config(): command = %s" %command )
-            # add code to update_config()
-            mycallback = self.set_config_callback #portage_lib.reload_portage
-            app = SimpleTerminal(command, False, dprint_output='SET_USER_CONFIG CHILD APP: ', callback=Dispatcher(mycallback))
-            app._run()
-        else:
+        if isinstance(add, str):
             add = add.split()
+        if isinstance(remove, str):
             remove = remove.split()
-            set_config.set_user_config(file, name, ebuild, comment, add, remove)
-            self.set_config_callback()
+        # without a name and ebuild the items to add and remove are the atoms
+        atoms = [item for item in (name, ebuild) if item] or add + remove
+        file = self.get_target_file(mytype, atoms, bool(add), parent_window)
+        debug.dprint("USER_CONFIGS: set_user_config(): file = %s" % file)
+        if not file:
+            if callback and not add:  # nothing to remove, so it is done
+                callback()
+            return False
+
+        def finished(*args):
+            self.set_config_callback(mytype, file, callback)
+
+        # a file is replaced by a new one, so write access to the directory is needed
+        if is_root() or os.access(os.path.dirname(file), os.W_OK):
+            okay = set_config.set_user_config(file, name, ebuild, '', add, remove)
+            finished()
+            return okay
+        portage_lib.run_set_config(finished, file=file, name=name, ebuild=ebuild, add=add, remove=remove)
         return True
 
-    def set_config_callback(self, *args):
+    def set_config_callback(self, mytype, file, callback):
         debug.dprint(" * USER_CONFIGS: set_config_callback():" )
-        self.reload_file(self.set_type, self.set_file)
+        self.reload_file(mytype, file)
         # This is slow, but otherwise portage doesn't notice the change.
-        #reload_portage()
-        # Note: could perhaps just update portage.settings.
-        # portage.settings.pmaskdict, punmaskdict, pkeywordsdict, pusedict
-        # or portage.portdb.mysettings ?
         portage_lib.reload_portage()
-        if self.set_callback:
-            debug.dprint(" * USER_CONFIGS: set_config_callback(): doing self.set_callback()" )
-            self.set_callback()
-
+        if callback:
+            debug.dprint(" * USER_CONFIGS: set_config_callback(): doing callback()" )
+            callback()
 
     def reload_file(self, mytype, file):
         """reload a config file due to changes"""
         debug.dprint(" * USER_CONFIGS: reload_file(): mytype = " + mytype + ", file = " + file )
-        #return # for now
-        # load the file to a temp_db
-        temp_db = {}
-        temp_sources = {}
-        temp_db[mytype] = {}
-        temp_sources[mytype] = {}
-        lines = []
-        lines = read_bash(file)
-        if lines:
-            self.atomize(lines, file, temp_db, temp_sources)
-            temp_sources[mytype][file].sort(cmp)
-            new_length = len(temp_sources[mytype][file])
-        else:
-            new_length = 0
-        # get all atoms matching the correct file
-        if file in self.sources[mytype]:
-            old_file_atoms = self.sources[mytype][file]
-            old_file_atoms.sort(cmp)
-        else:
-            old_file_atoms =  []
-        old_length = len(old_file_atoms)
-        #debug.dprint(" * USER_CONFIGS: reload_file(): old atoms : " + str(old_file_atoms))
-        for a in old_file_atoms:
-            # delete the old record
-            self.db[mytype][a.name].remove(a)
-        if file in self.sources[mytype]:
-            del self.sources[mytype][file]
-        if new_length == 0:
-            return
-        # update with the new info
-        self.sources[mytype][file] = temp_sources[mytype][file]
-        for a in temp_sources[mytype][file]:
-            # index by name
-            if a.name in self.db[mytype]:
-                self.db[mytype][a.name].append(a)
-            else:
-                self.db[mytype][a.name] = [a]
+        # delete the old records
+        for atom in self.sources[mytype].pop(file, []):
+            self.db[mytype][atom.name].remove(atom)
+        self.load(file)
 
     def get_source_keys(self, mytype):
         return list(self.sources[mytype].keys())

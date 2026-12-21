@@ -1,0 +1,4 @@
+include AUTHORS COPYING NEWS TODO porthole.desktop
+include gentoo/porthole.ebuild
+recursive-include scripts *
+recursive-include tests *.py

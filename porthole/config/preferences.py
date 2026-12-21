@@ -22,28 +22,25 @@
     Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 '''
 
-import gi
-
-gi.require_version('Pango', '1.0')
-import datetime
-
-from gi.repository import Pango
-
-id = datetime.datetime.now().microsecond
-print("PREFERENCES: id initialized to ", id)
-
 import os
+import sys
 from gettext import gettext as _
 
 from porthole._xml.xmlmgr import XMLManager, XMLManagerError
 from porthole.utils import debug
-
-# In Python 3, types like StringType, IntType etc. no longer exist.
-# Use built-in type checks instead.
+from porthole.utils.utils import can_gksu, get_user_home_dir
 from porthole.version import version
 
-print("PREFERENCES: imported debug.id = ", debug.id)
-from porthole.utils.utils import can_gksu, get_user_home_dir
+
+def find_file(name, *dirs):
+    """returns the path of the first readable file with that name in dirs,
+       or the last of the paths if there is none"""
+    path = name
+    for _dir in dirs:
+        path = os.path.join(_dir, name)
+        if os.access(path, os.R_OK):
+            break
+    return path
 
 
 class OptionsClass:
@@ -91,19 +88,22 @@ class PortholePreferences:
 
         # check if directory exists, if not create it
         if not os.access(home + "/.porthole", os.F_OK):
-           debug.dprint("PREFERENCES: ~/.porthole does not exist, creating...")
-           os.mkdir(home + "/.porthole")
+            debug.dprint("PREFERENCES: ~/.porthole does not exist, creating...")
+            try:
+                os.mkdir(home + "/.porthole", 0o700)
+            except OSError as e:
+                print("Failed to create ~/.porthole: %s" % e, file=sys.stderr)
 
         # open prefs file if we have access to the file
         # or simply create an empty XML doc
 
         if os.access(self.__PFILE, os.F_OK):
-           debug.dprint("PREFERENCES: loading preferences from file: %s..." % self.__PFILE)
-           dom = XMLManager(self.__PFILE)
+            debug.dprint("PREFERENCES: loading preferences from file: %s..." % self.__PFILE)
+            dom = XMLManager(self.__PFILE)
         else:
-           dom = XMLManager(None)
-           dom.name = 'portholeprefs'
-           dom.version = version
+            dom = XMLManager(None)
+            dom.name = 'portholeprefs'
+            dom.version = version
 
         # Load user preferences from XML file.  If the node doesn't exist,
         # set pref to default value.  The beauty of this is: older versions
@@ -113,8 +113,8 @@ class PortholePreferences:
         preflist = {}
 
         preflist['main'] = [ \
-            ['width', 200],
-            ['height', 350],
+            ['width', 500],
+            ['height', 650],
             ['xpos', False],
             ['ypos', False],
             ['hpane', 180],
@@ -126,13 +126,13 @@ class PortholePreferences:
 
         preflist['process'] = [ \
             ['width', 300],
-            ['height', 350],
+            ['height', 650],
             ['width_verbose', 500]
         ]
 
         preflist['terminal'] = [ \
             ['width', 300],
-            ['height', 350],
+            ['height', 650],
             ['width_verbose', 500],
             ['all_tabs_use_custom_colors', False],
             ['font', None]
@@ -330,7 +330,7 @@ class PortholePreferences:
         for arch in self.globals.archlist:
             self.globals.keyworded_archlist.append('~'+arch)
 
-        if can_gksu(self.globals.su.split(' ')[0]) == False:
+        if not self.globals.su or can_gksu(os.path.basename(self.globals.su.split()[0])) is False:
             # If the current su option is not valid, try some others.
             # Prefer modern tools (doas, sudo, pkexec) over legacy graphical su helpers
             if can_gksu('doas'):
@@ -360,19 +360,15 @@ class PortholePreferences:
             for option, value in New_prefs:
                 setattr(self, option, value)
         debug.dprint("PREFERENCES: PortholePreferences;  DATA_PATH = " + self.DATA_PATH)
-        if self.DATA_PATH == '/usr/share/porthole/': # installed version running
-            # find our installed location
-            import sys
-            self.PACKAGE_DIR = sys.path[0]
-            debug.dprint("PREFERENCES: PortholePreferences;  PACKAGE_DIR = " + self.PACKAGE_DIR)
-            # set the correct path to the AUTHORS file
-            self.AUTHORS = self.DATA_PATH + "AUTHORS"
-        else:
-            self.PACKAGE_DIR = self.DATA_PATH
-            # running a checkout, set it up one directory. go 2 since the data_path ends in a '/'
-            self.AUTHORS = '/'.join((self.DATA_PATH.split('/'))[:-2] + ["AUTHORS"])
+        self.PACKAGE_DIR = self.DATA_PATH
+        # these two are not part of the python package. They are one directory
+        # up in a checkout, or else in the system's data directory.
+        doc_dirs = [os.path.dirname(self.DATA_PATH.rstrip('/')),
+                    os.path.join(sys.prefix, "share", "porthole"), "/usr/share/porthole"]
+        self.AUTHORS = find_file("AUTHORS", *doc_dirs)
+        self.COPYING = find_file("COPYING", *doc_dirs)
         debug.dprint("PREFERENCES: PortholePreferences; AUTHORS = " + self.AUTHORS)
-        self.PLUGIN_DIR = self.PACKAGE_DIR + '/plugins/' # could add more dirs later
+        self.PLUGIN_DIR = self.PACKAGE_DIR + 'plugins/' # could add more dirs later
         debug.dprint("PREFERENCES: PortholePreferences; PLUGIN_DIR = " + self.PLUGIN_DIR)
         self.plugins = OptionsClass()
         try:
@@ -461,7 +457,10 @@ class PortholePreferences:
         dom.additem('/globals/use_custom_browser', self.globals.use_custom_browser)
         dom.additem('/globals/su', self.globals.su)
         dom.additem('/plugins/active_list', self.plugins.active_list)
-        dom.save(self.__PFILE)
+        try:
+            dom.save(self.__PFILE)
+        except OSError as e:
+            print("Failed to save the preferences: %s" % e, file=sys.stderr)
         del dom   # no longer needed, release memory
 
     def __repr__(self): # used by print statement (and pycrash)

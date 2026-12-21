@@ -22,13 +22,8 @@
     Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 '''
 
-import datetime
+from gettext import gettext as _
 
-id = datetime.datetime.now().microsecond
-print("PACKAGE: id initialized to ", id)
-
-## circular import problem
-##from porthole.db import userconfigs
 from porthole import backends
 from porthole.backends.version_sort import ver_sort
 from porthole.utils import debug
@@ -36,13 +31,12 @@ from porthole.utils import debug
 portage_lib = backends.portage_lib
 
 REFRESH = True
-USERCONFIGS = None
 
 class Package:
     """An entry in the package database"""
 
     def __init__(self, full_name):
-        self.full_name = str(full_name) # unicode gives portage headaches
+        self.full_name = full_name
         self.latest_ebuild = None
         self.hard_masked = None
         self.hard_masked_nocheck = None
@@ -56,15 +50,12 @@ class Package:
 
         self.latest_installed = None
         self.size = None
-        self.digest_file = None
         self.in_world = full_name in portage_lib.settings.get_world()
         self.is_checked = False
         self.deprecated = False
 
     def in_list(self, list=None):
         """returns True/False if the package is listed in the list"""
-        #debug.dprint("Package.in_list: %s" %self.full_name)
-        #debug.dprint("Package.in_list: %s" %str(list))
         if self.full_name == _("None"):
             return False
         if list == "World":
@@ -73,8 +64,6 @@ class Package:
             #  redundant I know, but this method leaves room for adding an "Orphaned"  listing next
             return not self.in_world
         elif list:
-            #debug.dprint("Package.in_list: " + str(self.full_name in list))
-            # insert routine for checking if the package is in the specified list
             return self.full_name in list
         return False
 
@@ -83,8 +72,11 @@ class Package:
         """Update the package info"""
         if self.full_name == _("None"):
             return
-        self.is_upgradeable(REFRESH)
-        self.in_world = full_name in portage_lib.settings.get_world()
+        self.properties = {}
+        self.latest_ebuild = self.hard_masked = self.hard_masked_nocheck = None
+        self.size = self.dep_upgradable = None
+        self.is_upgradable(REFRESH)
+        self.in_world = self.full_name in portage_lib.settings.get_world()
 
     def get_installed(self, refresh = False):
         """Returns a list of all installed ebuilds."""
@@ -119,12 +111,9 @@ class Package:
         if self.full_name == _("None"):
             return ''
         vers = self.get_versions()[:] # make a copy in case it is a pointer
-        #debug.dprint("PACKAGE: get_latest_ebuild(); versions: " + str(vers))
         if include_masked:
-            #debug.dprint("PACKAGE: get_latest_ebuild(); trying portage_lib.best() of versions: " + str(vers))
             return portage_lib.best(vers)
         if self.latest_ebuild == None:
-            #debug.dprint("PACKAGE: get_latest_ebuild(); checking hard masked vers = " + str(vers))
             for m in self.get_hard_masked(check_unmask = True):
                 while m in vers:
                     vers.remove(m)
@@ -138,7 +127,6 @@ class Package:
             return ''
         if self.best_ebuild == None or refresh:
             self.best_ebuild = portage_lib.get_best_ebuild(self.full_name)
-            #debug.dprint("PACKAGE: get_best_ebuild();  = " + str(self.best_ebuild))
         return self.best_ebuild
 
     def get_best_dep_ebuild(self, refresh = False):
@@ -150,7 +138,6 @@ class Package:
         if self.best_ebuild == None or refresh:
             best, keyworded, hardmasked = portage_lib.get_dep_ebuild(dep)
             self.best_ebuild = best
-            #debug.dprint("PACKAGE: get_best_ebuild();  = " + str(self.best_ebuild))
         return self.best_ebuild
 
     def get_default_ebuild(self):
@@ -162,88 +149,61 @@ class Package:
                 self.get_latest_installed())
 
     def get_size(self, ebuild = None):
+        """Return the download size of the ebuild, default is the one that
+        get_default_ebuild() returns"""
         if self.full_name == _("None"):
             return ''
-        if ebuild or self.size == None or self.size == '':
-            if not ebuild:
-                ebuild = self.get_default_ebuild()
-                if ebuild:
-                    self.size = portage_lib.get_size(ebuild)
-                else:
-                    self.size = ''
-                #debug.dprint("PACKAGE: get_size(); returning self.size")
-                return self.size
-            else: # return the specific ebuild size
-                #debug.dprint("PACKAGE: get_size(); returning portage_lib.get_size(ebuild)")
-                self.size = portage_lib.get_size(ebuild)
+        if ebuild:
+            return portage_lib.get_size(ebuild)
+        if not self.size:
+            ebuild = self.get_default_ebuild()
+            self.size = portage_lib.get_size(ebuild) if ebuild else ''
         return self.size
-
-    def get_digest(self):
-        if self.full_name == _("None"):
-            return ''
-        if self.digest_file == None:
-            self.digest_file = portage_lib.get_digest( self.get_latest_ebuild() )
-        return self.digest_file
 
     def get_latest_installed(self, refresh = False):
         if self.full_name == _("None"):
             return ''
         if self.latest_installed == None or refresh:
             installed_ebuilds = self.get_installed(refresh )
-            if len(installed_ebuilds) == 1:
-                return installed_ebuilds[0]
-            elif len(installed_ebuilds) == 0:
-                return ""
-            installed_ebuilds = ver_sort( installed_ebuilds )
-            self.latest_installed = installed_ebuilds[-1]
+            self.latest_installed = ver_sort(installed_ebuilds)[-1] if installed_ebuilds else ''
         return self.latest_installed
 
     def get_description(self):
-        if self.properties:
-            return self.properties[self.get_default_ebuild()].description
         return self.get_properties().description
 
     def get_metadata(self):
         """Get a package's metadata, if there is any"""
         if self.full_name == _("None"):
-            return ''
+            return None
         return portage_lib.get_metadata(self.full_name)
 
     def get_properties(self, specific_ebuild = None):
         """ Returns properties of specific ebuild.
             If no ebuild specified, get latest ebuild. """
-        #debug.dprint("PACKAGE: get_properties()")
         if self.full_name == _("None"):
-            return ''
+            return portage_lib.get_properties('')
         if specific_ebuild == None:
             ebuild = self.get_default_ebuild()
             if not ebuild:
                 debug.dprint("PACKAGE; get_properties(): No ebuild found for %s!" % self.full_name)
-                #raise Exception(_('No ebuild found.'))
         else:
-            #debug.dprint("PACKAGE: get_properties(); Using specific ebuild")
             ebuild = specific_ebuild
         if ebuild not in self.properties:
-            #debug.dprint("PACKAGE: geting properties for '%s'" % str(ebuild))
             self.properties[ebuild] = portage_lib.get_properties(ebuild)
         return self.properties[ebuild]
 
     def get_versions(self, include_masked = True):
         """Returns all available ebuilds for the package"""
         if self.full_name == _("None"):
-            return ''
+            return []
         # Note: this is slow, especially when include_masked is false
-        criterion = include_masked and 'match-all' or 'match-visible'
-        #debug.dprint("PACKAGE: get_versions(); criterion = %s, package = %s" %(str(criterion),self.full_name))
-        v = portage_lib.get_versions(self.full_name)
-        #debug.dprint("PACKAGE: get_versions(); v = " + str(v))
-        return v
+        return portage_lib.get_versions(self.full_name, include_masked)
 
     def get_hard_masked(self, check_unmask = False):
         """Returns all versions hard masked by package.mask.
         if check_unmask is True, it excludes packages in package.unmask"""
         if self.full_name == _("None"):
-            return ''
+            return []
         if self.hard_masked_nocheck == None:
             self.hard_masked_nocheck, self.hard_masked = portage_lib.get_hard_masked(self.full_name)
         if check_unmask: return self.hard_masked
@@ -299,11 +259,9 @@ class Package:
         return self.dep_upgradable
 
     def get_dep_atom(self):
-        global USERCONFIGS
-        if USERCONFIGS == None:  # avaoid a circular import problem
-            from porthole.db import userconfigs
-            USERCONFIGS = userconfigs
-        atoms = USERCONFIGS.get_atom('SETS',self.full_name)
+        """return the atom for the package from the user's sets, or else its name"""
+        from porthole.db import userconfigs  # avoid a circular import problem
+        atoms = userconfigs.get_atom('SETS',self.full_name)
         if atoms != []:
             # use the last one in the list
             return atoms[-1].acpv()

@@ -48,8 +48,3 @@
        or standard internet rgb values (e.g. #02FF80)
 
 """
-
-import gi
-
-gi.require_version('Gtk', '3.0')
-from gi.repository import Gtk

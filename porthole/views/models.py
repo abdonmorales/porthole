@@ -22,18 +22,13 @@
     Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 '''
 
-#from gettext import gettext as _
-
-#from porthole.utils import debug
 import gi
 
-gi.require_version('Gtk', '3.0')
-gi.require_version('Gdk', '3.0')
 gi.require_version('GdkPixbuf', '2.0')
-from gi.repository import GdkPixbuf, GLib, GObject, Gtk
+gi.require_version('Gtk', '3.0')
+from gi.repository import GdkPixbuf, GObject, Gtk
 
-from porthole.views.helpers import *
-from porthole.views.sorts import *
+from porthole.views.sorts import installed_sort_func, latest_sort_func, size_sort_func
 
 MODEL_ITEM = {"name": 0,
                         "checkbox": 1,

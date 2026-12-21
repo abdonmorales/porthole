@@ -27,20 +27,25 @@ import gi
 gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
 gi.require_version('Pango', '1.0')
-import re
 from gettext import gettext as _
 
 from gi.repository import Gdk, Gtk, Pango
 
-from porthole import backends
-from porthole.utils import debug, utils
-
-portage_lib = backends.portage_lib
-from porthole import config, db
-from porthole.backends.utilities import abs_flag, abs_list, filter_flags, flag_defaults, get_reduced_flags, reduce_flags
+from porthole import backends, config, db
+from porthole.backends.utilities import abs_flag, abs_list, filter_flags, get_reduced_flags, reduce_flags
 from porthole.backends.version_sort import ver_sort
 from porthole.db.user_configs import CONFIG_MASK_ATOMS
 from porthole.loaders.loaders import load_web_page
+from porthole.utils import debug, utils
+
+portage_lib = backends.portage_lib
+
+
+def paint(widget, colour):
+    """ set the background colour of a widget """
+    rgba = Gdk.RGBA()
+    rgba.parse(colour)
+    widget.override_background_color(Gtk.StateFlags.NORMAL, rgba)
 
 
 class Summary(Gtk.TextView):
@@ -49,14 +54,9 @@ class Summary(Gtk.TextView):
         """ Initialize object """
         Gtk.TextView.__init__(self)
         self.re_init_portage = re_init_portage
-        # get the preferences we need
-        #self.enable_archlist = config.Prefs.globals.enable_archlist
-        #self.archlist = config.Prefs.globals.archlist
         self.dispatch = dispatcher
         self.myarch = portage_lib.get_arch()
-        #self.selected_arch = None
         self.selected_arch = self.myarch
-        #self.tooltips = Gtk.Tooltips()
         self.set_wrap_mode(Gtk.WrapMode.WORD)
         self.set_editable(False)
         self.set_cursor_visible(False)
@@ -77,48 +77,46 @@ class Summary(Gtk.TextView):
 
         # List of active URLs in the tab
         self.url_tags = []
-        self.underlined_url = False
-        self.reset_cursor = 'Please'
+        self.underlined_url = None
+        self.reset_cursor = True
 
         self.createmenu()
-        self.dopopup = None
         self.selected_ebuild = None
-        #self.selected_arch = None
         self.connect("button_press_event", self.on_button_press)
 
     def createmenu(self):
         menuitems = {}
-        menuitems["emerge"] = Gtk.MenuItem(_("Emerge this ebuild"))
+        menuitems["emerge"] = Gtk.MenuItem(label=_("Emerge this ebuild"))
         menuitems["emerge"].connect("activate", self.emerge)
-        menuitems["pretend-emerge"] = Gtk.MenuItem(_("Pretend Emerge this ebuild"))
+        menuitems["pretend-emerge"] = Gtk.MenuItem(label=_("Pretend Emerge this ebuild"))
         menuitems["pretend-emerge"].connect("activate", self.emerge, True, None)
-        menuitems["sudo-emerge"] = Gtk.MenuItem(_("Sudo Emerge this ebuild"))
+        menuitems["sudo-emerge"] = Gtk.MenuItem(label=_("Sudo Emerge this ebuild"))
         menuitems["sudo-emerge"].connect("activate", self.emerge, None, True)
-        menuitems["unmerge"] = Gtk.MenuItem(_("Unmerge this ebuild"))
+        menuitems["unmerge"] = Gtk.MenuItem(label=_("Unmerge this ebuild"))
         menuitems["unmerge"].connect("activate", self.unmerge)
-        menuitems["sudo-unmerge"] = Gtk.MenuItem(_("Sudo Unmerge this ebuild"))
+        menuitems["sudo-unmerge"] = Gtk.MenuItem(label=_("Sudo Unmerge this ebuild"))
         menuitems["sudo-unmerge"].connect("activate", self.unmerge, True)
-        menuitems["Advanced emerge dialog"] = Gtk.MenuItem(_("Advanced Emerge"))
+        menuitems["Advanced emerge dialog"] = Gtk.MenuItem(label=_("Advanced Emerge"))
         menuitems["Advanced emerge dialog"].connect("activate", self.adv_emerge)
-        menuitems["remove-keyword"] = Gtk.MenuItem(_("Remove this arch from package.keywords") )
+        menuitems["remove-keyword"] = Gtk.MenuItem(label=_("Remove this arch from package.keywords") )
         menuitems["remove-keyword"].connect("activate", self.remove_keyword)
-        menuitems["remove-keyword-ebuild"] = Gtk.MenuItem(_("Remove ebuild keyword from package.keywords") )
+        menuitems["remove-keyword-ebuild"] = Gtk.MenuItem(label=_("Remove ebuild keyword from package.keywords") )
         menuitems["remove-keyword-ebuild"].connect("activate", self.remove_keyword_ebuild)
-        menuitems["un-package-unmask"] = Gtk.MenuItem(_("Remask this ebuild"))
+        menuitems["un-package-unmask"] = Gtk.MenuItem(label=_("Remask this ebuild"))
         menuitems["un-package-unmask"].connect("activate", self.un_package_unmask)
-        menuitems["show_props"] = Gtk.MenuItem(_("Show the properties for this ebuild"))
+        menuitems["show_props"] = Gtk.MenuItem(label=_("Show the properties for this ebuild"))
         menuitems["show_props"].connect("activate", self.show_version)
 
         # create keyword submenus
         if not config.Prefs.globals.enable_archlist:
-            menuitems["add-ebuild-keyword"] = Gtk.MenuItem(_("Add %s to package.keywords (for this ebuild only)" ) % self.myarch)
+            menuitems["add-ebuild-keyword"] = Gtk.MenuItem(label=_("Add %s to package.keywords (for this ebuild only)" ) % self.myarch)
             menuitems["add-ebuild-keyword"].connect("activate", self.add_keyword_ebuild, self.myarch)
-            menuitems["add-keyword"] = Gtk.MenuItem(_("Add this arch to package.keywords") )
+            menuitems["add-keyword"] = Gtk.MenuItem(label=_("Add this arch to package.keywords") )
             menuitems["add-keyword"].connect("activate", self.add_keyword, self.myarch)
             self.keyword_menuitems = None
         else:
-            menuitems["add-ebuild-keyword"] = Gtk.MenuItem(_("Add to package.keywords (for this ebuild only)" ) )
-            menuitems["add-keyword"] = Gtk.MenuItem(_("Add to package.keywords") )
+            menuitems["add-ebuild-keyword"] = Gtk.MenuItem(label=_("Add to package.keywords (for this ebuild only)" ) )
+            menuitems["add-keyword"] = Gtk.MenuItem(label=_("Add to package.keywords") )
             archlist = config.Prefs.globals.archlist
             keywordmenu = {}
             keywordmenuitems = {}
@@ -129,8 +127,8 @@ class Summary(Gtk.TextView):
             self.keyword_menuitems = keywordmenuitems
 
         # create mask/unmask submenus
-        menuitems["package-mask"] = Gtk.MenuItem(_("Mask this ebuild or package"))
-        menuitems["package-unmask"] = Gtk.MenuItem(_("Unmask this ebuild or package"))
+        menuitems["package-mask"] = Gtk.MenuItem(label=_("Mask this ebuild or package"))
+        menuitems["package-unmask"] = Gtk.MenuItem(label=_("Unmask this ebuild or package"))
         key = ''
         submenu = {}
         submenuitems = {}
@@ -142,7 +140,7 @@ class Summary(Gtk.TextView):
         # create popup menu for rmb-click
         menu = Gtk.Menu()
 
-        for item in list(menuitems.values()):
+        for item in menuitems.values():
             menu.append(item)
             item.show()
 
@@ -168,12 +166,12 @@ class Summary(Gtk.TextView):
         for item_name, callback in menulist:
             myitems = {}
             for x in sublist:
-                myitems[x] = Gtk.MenuItem(key + x)
+                myitems[x] = Gtk.MenuItem(label=key + x)
                 myitems[x].connect("activate", callback, x)
             mymenuitems[item_name] = myitems
 
             mysubmenu[item_name] = Gtk.Menu()
-            for item in list(myitems.values()):
+            for item in myitems.values():
                 mysubmenu[item_name].append(item)
                 item.show()
             myparentmenuitems[item_name].set_submenu(mysubmenu[item_name])
@@ -187,9 +185,9 @@ class Summary(Gtk.TextView):
         """ Define all markup tags """
         def create(descs):
             table = Gtk.TextTagTable()
-            for name, properties in list(descs.items()):
+            for name, properties in descs.items():
                 tag = Gtk.TextTag(name=name); table.add(tag)
-                for property, value in list(properties.items()):
+                for property, value in properties.items():
                     tag.set_property(property, value)
             return table
 
@@ -210,28 +208,27 @@ class Summary(Gtk.TextView):
     def on_url_event(self, tag, widget, event, iter):
         """ Catch when the user clicks the URL """
         if event.type == Gdk.EventType.BUTTON_RELEASE:
-            load_web_page(tag.get_property("name"))
+            load_web_page(tag.url)
 
     def on_mouse_motion(self, widget, event, data = None):
-        # we need to call get_pointer, or we won't get any more events
-        _window, x, y, _mask = self.get_window(Gtk.TextWindowType.TEXT).get_pointer()
+        # we need to ask for the position, or we won't get any more events
+        window = self.get_window(Gtk.TextWindowType.TEXT)
+        _window, x, y, _mask = window.get_device_position(event.device)
         x, y = self.window_to_buffer_coords(Gtk.TextWindowType.TEXT, x, y)
-        result = self.get_iter_at_location(x, y)
-        # GTK 3 returns (bool, iter) tuple
-        text_iter = result[1] if isinstance(result, tuple) else result
-        tags = text_iter.get_tags()
+        over_text, text_iter = self.get_iter_at_location(x, y)
+        tags = text_iter.get_tags() if over_text else []
         if self.underlined_url:
-            self.underlined_url.set_property("underline",Pango.Underline.NONE)
-            self.get_window(Gtk.TextWindowType.TEXT).set_cursor(None)
+            self.underlined_url.set_property("underline", Pango.Underline.NONE)
+            window.set_cursor(None)
             self.underlined_url = None
         for tag in tags:
             if tag in self.url_tags:
-                tag.set_property("underline",Pango.Underline.SINGLE)
+                tag.set_property("underline", Pango.Underline.SINGLE)
                 display = self.get_display()
-                self.get_window(Gtk.TextWindowType.TEXT).set_cursor(Gdk.Cursor.new_for_display(display, Gdk.CursorType.HAND2))
+                window.set_cursor(Gdk.Cursor.new_for_display(display, Gdk.CursorType.HAND2))
                 self.underlined_url = tag
         if self.reset_cursor: # defaults to Gdk.CursorType.XTERM - reset it to None
-            self.get_window(Gtk.TextWindowType.TEXT).set_cursor(None)
+            window.set_cursor(None)
             self.reset_cursor = False
         return False
 
@@ -250,11 +247,12 @@ class Summary(Gtk.TextView):
 
         def append_url(text, url, colour):
             """ Append URL to textbuffer and connect an event """
-            tag = self.buffer.create_tag(url)
-            tag.set_property("foreground", colour)
+            # the tag has no name, as the same url can be shown twice
+            tag = self.buffer.create_tag(None, foreground=colour)
+            tag.url = url
             tag.connect("event", self.on_url_event)
             self.url_tags.append(tag)
-            append(text, tag.get_property("name"))
+            self.buffer.insert_with_tags(self.buffer.get_end_iter(), text, tag)
 
         def nl(x=1):
             """ Append x new lines to the buffer """
@@ -272,10 +270,9 @@ class Summary(Gtk.TextView):
                 if not show_all and self.myarch not in keys and ''.join(['~',self.myarch]) not in keys:
                     # we won't display the ebuild if it's not available to us
                     continue
-                slot = portage_lib.get_property(ebuild, "SLOT")
-                if not slot == oldslot:
+                slot = package.get_properties(ebuild).get_slot()
+                if slot != oldslot:
                     if spam:
-                        #append(", ".join(spam), "value")
                         nl()
                         spam = []
                     if slot != '0':
@@ -301,8 +298,6 @@ class Summary(Gtk.TextView):
                 spam += [version]  # now only used to track the need for a new slot
             if first_ebuild: # only still true if no ebuilds were acceptable
                 append(_('\tNone'), 'value')
-            #append(", ".join(spam), "value")
-            return
 
         def create_ebuild_table(versions):
             myarch = self.myarch
@@ -322,46 +317,41 @@ class Summary(Gtk.TextView):
             else:
                 archlist = [myarch]
                 debug.dprint("SUMMARY: create_ebuild_table: creating single arch table for: " + str(archlist))
-            #if True: # saves an unindent for testing change
             rows = 1 + len(ebuilds)
             cols = 3 + len(archlist)
             table = Gtk.Table(n_rows=rows, n_columns=cols)
             table.attach(boxify(Gtk.Label(), "white"), 0, 1, 0, 1)
-            label = Gtk.Label(_("Slot"))
+            label = Gtk.Label(label=_("Slot"))
             label.set_padding(3, 3)
             table.attach(boxify(label, "#EEEEEE"), 1, 2, 0, 1)
-            label = Gtk.Label(_("Overlay"))
+            label = Gtk.Label(label=_("Overlay"))
             label.set_padding(3, 3)
             table.attach(boxify(label, "#EEEEEE"), 2, 3, 0, 1)
             x = 2
             for arch in archlist:
                 debug.dprint("SUMMARY: create_ebuild_table: arch is: " + str(arch))
                 x += 1
-                label = Gtk.Label(arch)
+                label = Gtk.Label(label=arch)
                 label.set_padding(3, 3)
                 table.attach(boxify(label, "#EEEEEE"), x, x+1, 0, 1)
             y = rows
             for ebuild in ebuilds:
                 y -= 1
                 version = portage_lib.get_version(ebuild)
-                ver_label = Gtk.Label(str(version))
+                ver_label = Gtk.Label(label=str(version))
                 ver_label.set_padding(3, 3)
                 # slot column
                 slot =  package.get_properties(ebuild).get_slot()
-                slot_label = Gtk.Label(str(slot))
+                slot_label = Gtk.Label(label=str(slot))
                 slot_label.set_padding(3, 3)
                 # overlay column
                 overlay = portage_lib.get_overlay(ebuild)
-                if isinstance(overlay, int): # catch obsolete
+                if not overlay: # catch obsolete
                     overlay = _("Ebuild version no longer supported")
-                    overlay_label = Gtk.Label(_("Obsolete"))
+                    overlay_label = Gtk.Label(label=_("Obsolete"))
                     label_color = "#ED9191"
                 else:
-                    overlay_label = Gtk.Label(portage_lib.get_overlay_name(overlay))
-                    #~ if overlay != portage_lib.settings.portdir:
-                        #~ overlay_label = Gtk.Label(_("Y"))
-                    #~ else:
-                        #~ overlay_label = Gtk.Label(_("N"))
+                    overlay_label = Gtk.Label(label=portage_lib.get_overlay_name(overlay))
                     label_color = "#EEEEEE"
                 overlay_label.set_padding(3, 3)
                 box = boxify(overlay_label, label_color)
@@ -390,14 +380,13 @@ class Summary(Gtk.TextView):
                         color = "#ED9191"
                     if ebuild in installed and arch == myarch:
                         color = "#9090EE"
-                    #debug.dprint("SUMMARY: create_ebuild_table(); self.keyword_unmasked[ebuild] = " + str(self.keyword_unmasked[ebuild]))
                     if (ebuild in self.keyword_unmasked and '~' in text and
                                 ('~' + arch in self.keyword_unmasked[ebuild] or self.keyword_unmasked[ebuild] == [] )):
                         # take account of package.keywords in text but leave colour unchanged
                         text = text.replace('~', '(+)')
                     if ebuild in package_unmasked and 'M' in text:
                         text = '[' + text.replace('M', '') + ']'
-                    label = Gtk.Label(text)
+                    label = Gtk.Label(label=text)
                     box = boxify(label, color=color, ebuild=ebuild, arch=arch, text=text)
                     if "M" in text or "[" in text:
                         box.set_has_tooltip(True)
@@ -417,9 +406,7 @@ class Summary(Gtk.TextView):
             box = Gtk.EventBox()
             box.add(label)
             if color:
-                rgba = Gdk.RGBA()
-                rgba.parse(color)
-                box.override_background_color(Gtk.StateFlags.NORMAL, rgba)
+                paint(box, color)
             if ebuild:
                 box.color = color
                 box.ebuild = ebuild
@@ -474,7 +461,8 @@ class Summary(Gtk.TextView):
                 _licenses = licenses.split()
                 x = 0
                 for license in _licenses:
-                    if license not in ["||","(",")"]:
+                    # leave out the operators and use flags, e.g. "|| ( GPL-2 ssl? ( MIT ) )"
+                    if license not in ["||","(",")"] and not license.endswith("?"):
                         if x > 0:
                             append( ', ')
                         append_url(license, self.license_dir + license, "blue")
@@ -484,11 +472,10 @@ class Summary(Gtk.TextView):
         def show_flags( use_flags, ebuild_use_flags, id_overrides=False, first_flag=True):
             """runs through the list of flags and formats and prints them"""
             #debug.dprint("SUMMARY: SHOW_PROPS(),show_flags(); use_flags = " +str( use_flags) + ", ebuild_use_flags = " + str(ebuild_use_flags))
-            #first_flag = True
             if id_overrides:
                 full_list = abs_list(iuse)
             else:
-            	full_list = []
+                full_list = []
             for flag in use_flags:
                 if id_overrides:
                     debug.dprint("SUMMARY: SHOW_PROPS(),show_flags(); flag = " +str(flag) + " " + str(full_list))
@@ -540,7 +527,6 @@ class Summary(Gtk.TextView):
                         else:
                             append('-' + flag,"useunset")
                 else: # id the overrides
-                    #if flag_active:
                     if flag.startswith('+'):
                         append("(" + flag +")","useset")
                     elif not flag.startswith('-'):
@@ -575,7 +561,7 @@ class Summary(Gtk.TextView):
 
 
         # build info into buffer
-        self.buffer.set_text("", 0)
+        self.buffer.set_text("")
         if not package:
             # Category is selected, just exit
             return
@@ -594,8 +580,6 @@ class Summary(Gtk.TextView):
 
         # added by Tommy
         hardmasked = package.get_hard_masked()
-        #self.keyword_unmasked = portage_lib.get_keyword_unmasked_ebuilds(
-        #                    archlist=config.Prefs.globals.archlist, full_name=package.full_name)
         debug.dprint("SUMMARY: get package info, name = " + package.full_name)
         self.keyword_unmasked = db.userconfigs.get_user_config('KEYWORDS', name=package.full_name)
         package_unmasked = db.userconfigs.get_user_config('UNMASK', name=package.full_name)
@@ -607,7 +591,8 @@ class Summary(Gtk.TextView):
         else:
             if best == "": # all versions are masked and the package is not installed
                 debug.dprint("SUMMARY: best = '', getting latest ebuild")
-                self.ebuild = package.get_latest_ebuild(True) # get latest masked version
+                # get latest masked version
+                self.ebuild = package.get_latest_ebuild(True) or package.get_latest_installed()
             else:
                 self.ebuild = best
         #debug.dprint("SUMMARY: getting properties for ebuild version %s" %ebuild)
@@ -619,7 +604,6 @@ class Summary(Gtk.TextView):
         use_flags = reduce_flags(iuse)
         keywords = props.get_keywords()
         licenses = props.license
-        slot = str(props.get_slot())
 
         # Sort the versions in release order
         versions = ver_sort(versions)
@@ -629,9 +613,6 @@ class Summary(Gtk.TextView):
         for tag in self.url_tags:
             table.remove(tag)
         self.url_tags = []
-
-        # get system use flags
-        system_use_flags = portage_lib.settings.SystemUseFlags
 
         #############################
         # Begin adding text to tab
@@ -706,8 +687,6 @@ class Summary(Gtk.TextView):
 
     def on_table_clicked(self, eventbox, event):
         debug.dprint("SUMMARY: EventBox clicked, button = " + str(event.button))
-        #debug.dprint(eventbox)
-        #debug.dprint(eventbox.get_parent())
         debug.dprint([eventbox.ebuild, eventbox.arch, eventbox.text])
         if event.button == 1 and eventbox.text == 'version': # left click
             self.selected_ebuild = eventbox.ebuild
@@ -779,21 +758,10 @@ class Summary(Gtk.TextView):
             self.popup_menuitems["add-ebuild-keyword"].hide()
             self.popup_menuitems["remove-keyword"].hide()
             self.popup_menuitems["remove-keyword-ebuild"].hide()
+            self.popup_menuitems["package-mask"].hide()
             self.popup_menuitems["package-unmask"].hide()
             self.popup_menuitems["un-package-unmask"].hide()
         if utils.is_root():
-            #if '~' in eventbox.text:
-            #    self.popup_menuitems["add-keyword"].show()
-            #else: self.popup_menuitems["add-keyword"].hide()
-            #if '(+)' in eventbox.text:
-            #    self.popup_menuitems["remove-keyword"].show()
-            #else: self.popup_menuitems["remove-keyword"].hide()
-            #if 'M' in eventbox.text:
-            #    self.popup_menuitems["package-unmask"].show()
-            #else: self.popup_menuitems["package-unmask"].hide()
-            #if '[' in eventbox.text:
-            #    self.popup_menuitems["un-package-unmask"].show()
-            #else: self.popup_menuitems["un-package-unmask"].hide()
             if eventbox.ebuild in self.installed:
                 self.popup_menuitems["unmerge"].show()
                 self.popup_menuitems["emerge"].hide()
@@ -807,10 +775,6 @@ class Summary(Gtk.TextView):
         else:
             self.popup_menuitems["emerge"].hide()
             self.popup_menuitems["unmerge"].hide()
-            #self.popup_menuitems["add-keyword"].hide()
-            #self.popup_menuitems["remove-keyword"].hide()
-            #self.popup_menuitems["package-unmask"].hide()
-            #self.popup_menuitems["un-package-unmask"].hide()
             if eventbox.ebuild in self.installed:
                 if utils.can_sudo():
                     self.popup_menuitems["sudo-unmerge"].show()
@@ -825,10 +789,10 @@ class Summary(Gtk.TextView):
                 else:
                     self.popup_menuitems["sudo-emerge"].hide()
                 self.popup_menuitems["pretend-emerge"].show()
-        self.popup_menu.popup(None, None, None, event.button, event.time)
+        self.popup_menu.popup_at_pointer(event)
         # de-select the table cell. Would be nice to leave it selected,
         # but it doesn't get de-selected when the menu is closed.
-        eventbox.emit("leave-notify-event", Gdk.Event.new(Gdk.EventType.LEAVE_NOTIFY))
+        paint(eventbox, eventbox.color)
         return True
 
     def on_table_mouse(self, eventbox, event):
@@ -843,20 +807,16 @@ class Summary(Gtk.TextView):
                 for char in colour:
                     # not very technical
                     colourint = int('0x' + char, 0)
-                    newint = (colourint + 16) / 2
+                    newint = (colourint + 16) // 2
                     tempchar = hex(newint)[2]
                     colourlist.append(tempchar)
                 newcolour = ''.join(colourlist)
                 #debug.dprint("old colour = %s" % eventbox.color)
                 #debug.dprint("new colour = %s" % newcolour)
-                rgba = Gdk.RGBA()
-                rgba.parse(newcolour)
-                eventbox.override_background_color(Gtk.StateFlags.NORMAL, rgba)
+                paint(eventbox, newcolour)
         elif event.type == Gdk.EventType.LEAVE_NOTIFY:
             #debug.dprint("SUMMARY: on_table_mouse(): Leave notify")
-            rgba = Gdk.RGBA()
-            rgba.parse(eventbox.color)
-            eventbox.override_background_color(Gtk.StateFlags.NORMAL, rgba)
+            paint(eventbox, eventbox.color)
         return False
 
     def emerge(self, menuitem_widget, pretend=None, sudo=None):
@@ -875,26 +835,22 @@ class Summary(Gtk.TextView):
 
     def update_callback(self):
         # reset package info
-        self.package.best_ebuild = None
-        self.package.latest_ebuild = None
+        self.package.update_info()
         # reload view
         self.update_package_info(self.package)
         self.re_init_portage()
 
     def add_keyword_ebuild(self, menuitem_widget, arch):
-        #arch = self.arch(True)
         ebuild = "=" + self.selected_ebuild
         db.userconfigs.set_user_config('KEYWORDS', ebuild=ebuild, add="~"+arch, callback=self.update_callback)
 
     def add_keyword(self, widget, arch):
-        #arch = self.arch(True)
         name = self.package.full_name
         string = name + " " + arch + "\n"
         debug.dprint("Summary: Package view add_keyword(); %s" %string)
         db.userconfigs.set_user_config('KEYWORDS', name=name, add="~"+arch, callback=self.update_callback)
 
     def remove_keyword_ebuild(self, menuitem_widget):
-        arch = self.arch(True)
         ebuild = "=" + self.selected_ebuild
         db.userconfigs.set_user_config('KEYWORDS', ebuild=ebuild, remove=ebuild, callback=self.update_callback)
 

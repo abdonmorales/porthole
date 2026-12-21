@@ -22,16 +22,9 @@
     Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 '''
 
-import datetime
-
-id = datetime.datetime.now().microsecond
-print("CONFIGURATION: id initialized to ", id)
-
 import re
-from gettext import gettext as _
 
-#from porthole.utils import debug
-from porthole._xml.xmlmgr import XMLManager, XMLManagerError
+from porthole._xml.xmlmgr import XMLManager
 
 
 class PortholeConfiguration:
@@ -66,113 +59,44 @@ class PortholeConfiguration:
         self.merged_re = re.compile(dom.getitem('/re_filters/merged'))
         del dom
 
+    def _match(self, name, teststring):
+        ''' return true if teststring matches one of the regular expressions
+            in the list with that name, and none in its notlist '''
+        return (any(regexp.match(teststring) for regexp in getattr(self, name + '_re_list'))
+                and not any(regexp.match(teststring) for regexp in getattr(self, name + '_re_notlist')))
+
     def isInfo(self, teststring):
         ''' Parse string, return true if it matches info
             reg exp and its not in the reg exp notlist'''
-        result = False
-        go1 = True
-        for regexp in self.info_re_list:
-            if regexp.match(teststring):
-                for regexpi in self.info_re_notlist:
-                    if regexpi.match(teststring):
-                        # excluded, no match
-                        go1= False
-                        break
-                if go1:
-                    result = True
-                break
-            else:
-                continue
-        return result
+        return self._match('info', teststring)
 
     def isWarning(self, teststring):
         ''' Parse string, return true if it matches warning reg exp '''
-        result = False
-        go1 = True
-        for regexp in self.warning_re_list:
-            if regexp.match(teststring):
-                for regexpi in self.warning_re_notlist:
-                    if regexpi.match(teststring):
-                        # excluded, no match
-                        go1= False
-                        break
-                if go1:
-                    result = True
-                break
-            else:
-                continue
-        return result
+        return self._match('warning', teststring)
 
     def isCaution(self, teststring):
         ''' Parse string, return true if matches caution regexp '''
-        result = False
-        go1 = True
-        for regexp in self.caution_re_list:
-            if regexp.match(teststring):
-                for regexpi in self.caution_re_notlist:
-                    if regexpi.match(teststring):
-                        # excluded, no match
-                        go1= False
-                        break
-                if go1:
-                    result = True
-                break
-            else:
-                continue
-        return result
+        return self._match('caution', teststring)
 
     def isError(self, teststring):
         ''' Parse string, return true if belongs in error tab '''
-        result = False
-        go1 = True
-        for regexp in self.error_re_list:
-            if regexp.match(teststring):
-                for regexpi in self.error_re_notlist:
-                    if regexpi.match(teststring):
-                        # excluded, no match
-                        go1= False
-                        break
-                if go1:
-                    result = True
-                break
-            else:
-                continue
-        return result
+        return self._match('error', teststring)
 
     def isEmerge(self, teststring):
         ''' Parse string, return true if it is the initial emerge line '''
-        return self.emerge_re.match(teststring) != None
+        return self.emerge_re.match(teststring) is not None
 
     def isMerged(self, teststring):
         ''' Parse string, return true if it is the merged line '''
-        return self.merged_re.search(teststring) != None
+        return self.merged_re.search(teststring) is not None
+
     def isAction(self, teststring):
         '''
         Returns True if teststring matches the pre-set criteria for notification of an
         action the user is recommended to take, such as etc-update or revdep-rebuild.
         '''
-        result = False
-        go1 = True
-        for regexp in self.needaction_re_list:
-            if regexp.match(teststring):
-                for regexpi in self.needaction_re_notlist:
-                    if regexpi.match(teststring):
-                        # excluded, no match
-                        go1= False
-                        break
-                if go1:
-                    result = True
-                break
-            else:
-                continue
-        return result
+        return self._match('needaction', teststring)
 
     def isBadPassword(self, teststring):
-        ''' Parse string, return true if belongs in error tab '''
-        result = False
-        for regexp in self.badpassword_re_list:
-            #print "isBadPassword checking for: ", regexp.pattern
-            if regexp.match(teststring):
-                result = True
-                break #regexp
-        return result
+        ''' Parse string, return true if the password was not accepted '''
+        return self._match('badpassword', teststring)

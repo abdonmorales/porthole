@@ -23,88 +23,23 @@
 # Fredrik Arnerup <foo@stacken.kth.se>, 2004-12-19
 # Brian Dolbec<dol-sen@telus.net>,2005-3-30
 
-import _thread
-import os
-import queue
-import threading
-from select import select
-from sys import stderr
-
-import gi
-from gi.repository import GLib, GObject
+from gi.repository import GLib
 
 
 class Dispatcher:
-    """Send signals from a thread to another thread through a pipe
+    """Send signals from a thread to the main (GUI) thread
     in a thread-safe manner"""
     def __init__(self, callback_func, *args, **kwargs):
         self.callback = callback_func
         self.callback_args = args
         self.callback_kwargs = kwargs
-        self.continue_io_watch = True
-        self.queue = queue.Queue(0) # thread safe queue
-        self.pipe_r, self.pipe_w = os.pipe()
-        GLib.io_add_watch(self.pipe_r, GLib.IOCondition.IN, self.on_data)
 
     def __call__(self, *args):
         """Emit signal from thread"""
-        self.queue.put(args)
-        # write to pipe afterwards
-        os.write(self.pipe_w, b"X")
+        # GLib.idle_add() can be called from any thread, the callback is run by
+        # the main loop in the order that the signals were emitted.
+        GLib.idle_add(self.on_data, args, priority=GLib.PRIORITY_DEFAULT)
 
-    def on_data(self, source, cb_condition):
-        if select([self.pipe_r],[],[], 0)[0] and os.read(self.pipe_r,1):
-            if self.callback_args:
-                args = self.callback_args + self.queue.get()
-                self.callback(*args, **self.callback_kwargs)
-            else:
-                self.callback(*self.queue.get(), **self.callback_kwargs)
-        return self.continue_io_watch
-
-class Dispatch_wait:
-    """Send signals from a thread to another thread through a pipe
-    in a thread-safe manner. wait for data to return"""
-    def __init__(self, callback_func, *args, **kwargs):
-        self.callback = callback_func
-        self.callback_args = args
-        self.callback_kwargs = kwargs
-        self.continue_io_watch = True
-        self.callqueue = queue.Queue(0) # thread safe queue
-        self.reply = queue.Queue(0)
-        self.callpipe_r, self.callpipe_w = os.pipe()
-        self.wait = {}  # dict of booleans for incoming thread id's waiting for replies
-        self.Semaphore = threading.Semaphore()
-        GLib.io_add_watch(self.callpipe_r, GLib.IOCondition.IN, self.on_calldata)
-
-    def __call__(self, *args):  # this function is running in the calling thread
-        """Emit signal from thread"""
-        id = _thread.get_ident()
-        self.callqueue.put([args, id])
-        # write to pipe afterwards
-        os.write(self.callpipe_w, b"X")
-        # now wait for the reply
-        self.Semaphore.acquire()
-        self.wait[id] = True
-        self.Semaphore.release()
-        while self.wait[id]:
-            #pass the time waiting for a reply by having a snooze
-            import time
-            time.sleep(0.01)
-        myreply, reply_id = self.reply.get()
-        if reply_id != id:
-            print("DISPATCH_WAIT:  Uh-Oh! id's do not match!", file=stderr)
-        return myreply
-
-
-    def on_calldata(self, source, cb_condition):
-        if select([self.callpipe_r],[],[], 0)[0] and os.read(self.callpipe_r,1):
-            args, id = self.callqueue.get()
-            if self.callback_args:
-                reply = self.callback(*( self.callback_args + args), **self.callback_kwargs)
-            else:
-                reply = self.callback(*args, **self.callback_kwargs)
-            self.Semaphore.acquire()
-            self.reply.put([reply, id])
-            self.wait[id] = False
-            self.Semaphore.release()
-        return self.continue_io_watch
+    def on_data(self, args):
+        self.callback(*self.callback_args, *args, **self.callback_kwargs)
+        return False  # run only once for each signal

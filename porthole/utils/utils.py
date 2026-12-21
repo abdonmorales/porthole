@@ -23,27 +23,16 @@
 '''
 
 
-import gi
-
-gi.require_version('Gtk', '3.0')
 import datetime
-import errno
 import grp
 import os
-import pickle
 import pwd
 import re
-import string
-import threading
+import shlex
 from gettext import gettext as _
-from sys import stderr
-
-from gi.repository import Gtk
 
 from porthole import config
-from porthole._xml.xmlmgr import XMLManager, XMLManagerError
 from porthole.utils import debug
-from porthole.version import version
 
 
 def get_icon_for_package(package):
@@ -73,26 +62,58 @@ def is_root():
     """Returns true if process runs as root."""
     return os.geteuid() == 0
 
-write_access = is_root()
-
 def read_access():
     """Return true if user is root or a member of the portage group."""
     # Note: you don't have to be a member of portage to read the database,
     # but portage caching will not work
-    portage = 250  # is portage guaranteed to be 250?
-    # answer: portage.portage_gid
-    try: portage = grp.getgrnam("portage")[2]
-    except: pass
-    return write_access() or (portage in (os.getgroups() + [os.getegid()]))
+    try:
+        portage = grp.getgrnam("portage")[2]
+    except KeyError:
+        portage = 250  # the gid that Gentoo assigns to it
+    return is_root() or (portage in (os.getgroups() + [os.getegid()]))
 
 sudo_x_ok = os.access('/usr/bin/sudo', os.X_OK)
 doas_x_ok = os.access('/usr/bin/doas', os.X_OK)
 pkexec_x_ok = os.access('/usr/bin/pkexec', os.X_OK)
 
+# prompt that the terminal recognizes to ask the user for the password
+SUDO_PREFIX = 'sudo -p "Password: " '
+
+def root_prefix():
+    """ return the command prefix needed to run a terminal command as root,
+        or an empty string if no tool that can do it is available """
+    if sudo_x_ok:
+        return SUDO_PREFIX
+    if doas_x_ok:
+        return 'doas '
+    if pkexec_x_ok:
+        return 'pkexec '
+    return ''
+
+def split_root_prefix(command):
+    """ return a (prefix, command) tuple, prefix is an empty string if the
+        command does not start with one of the prefixes from root_prefix() """
+    for prefix in (SUDO_PREFIX, 'sudo ', 'doas ', 'pkexec '):
+        if command.startswith(prefix):
+            return prefix, command[len(prefix):]
+    return '', command
+
 def can_sudo():
-    """ return True if /usr/bin/sudo exists and is executable """
-    return sudo_x_ok
-    #return False # for testing
+    """ return True if there is a tool to run a terminal command as root """
+    return root_prefix() != ''
+
+def su_command(argv):
+    """ return the command string to run argv, a list of strings, as root
+        with the su client that is set in the preferences """
+    su = config.Prefs.globals.su
+    command = shlex.join(argv)
+    client = os.path.basename(su.split()[0]) if su.strip() else ''
+    if client in ('gksudo', 'gksu', 'gnomesu', 'kdesu'):
+        # these take the whole command as one argument
+        return su + ' ' + shlex.quote(command)
+    if su.strip() == 'sudo':
+        su = SUDO_PREFIX.strip()
+    return (su + ' ' + command).strip()
 
 gksudo_x_ok = os.access('/usr/bin/gksudo', os.X_OK)
 gksu_x_ok = os.access('/usr/bin/gksu', os.X_OK)
@@ -100,24 +121,19 @@ gnomesu_x_ok = os.access('/usr/bin/gnomesu', os.X_OK)
 kdesu_x_ok = os.access('/usr/bin/kdesu', os.X_OK)
 
 def can_gksu(specific=None):
+    """ return True if the specific su client, or any if None, is available """
+    clients = {
+        'doas': doas_x_ok,
+        'sudo': sudo_x_ok,
+        'pkexec': pkexec_x_ok,
+        'gksudo': gksudo_x_ok,
+        'gksu': gksu_x_ok,
+        'gnomesu': gnomesu_x_ok,
+        'kdesu': kdesu_x_ok,
+    }
     if not specific:
-        return (doas_x_ok or sudo_x_ok or pkexec_x_ok or
-                gksudo_x_ok or gksu_x_ok or gnomesu_x_ok or kdesu_x_ok)
-    if specific == 'doas':
-        return doas_x_ok
-    if specific == 'sudo':
-        return sudo_x_ok
-    if specific == 'pkexec':
-        return pkexec_x_ok
-    if specific == 'gksudo':
-        return gksudo_x_ok
-    if specific == 'gksu':
-        return gksu_x_ok
-    if specific == 'gnomesu':
-        return gnomesu_x_ok
-    if specific == 'kdesu':
-        return kdesu_x_ok
-    return None
+        return any(clients.values())
+    return clients.get(specific)
 
 def get_treeview_selection( treeview, num = None):
         """Get the value of whatever is selected in a treeview,
@@ -134,22 +150,15 @@ def get_user_home_dir():
     return pwd.getpwuid(os.getuid())[5]
 
 def environment():
-    """sets up the environment to run sub processes"""
-    env = os.environ
-    #debug.dprint("UTILS: environment(), env before & after our additions")
-    #debug.dprint(env)
-    if "FEATURES" in env:
-        env["FEATURES"] += ", notitles"
-    else:
-        env ["FEATURES"] = "notitles"
+    """returns a copy of the environment, set up to run sub processes"""
+    env = os.environ.copy()
+    env["FEATURES"] = (env.get("FEATURES", "") + " notitles").strip()
     if "PORTAGE_ELOG_SYSTEM" in env:
         modules = env["PORTAGE_ELOG_SYSTEM"].split()
         if 'echo' in modules:
             modules.remove('echo')
             env["PORTAGE_ELOG_SYSTEM"] = ' '.join(modules)
             debug.dprint("UTILS: environment(); Found 'echo' in PORTAGE_ELOG_SYSTEM. Removed for porthole's use only, it now is: " + str(env["PORTAGE_ELOG_SYSTEM"]))
-    #env["NOCOLOR"] = "true"
-    #debug.dprint(env)
     return env
 
 
@@ -160,78 +169,48 @@ def estimate(package_name, log_file_name="/var/log/emerge.log"):
     """ Estimates, based on previous emerge operations, how long it would
         take to compile a particular package on the system. 
         
-        This function returns a 4-tuple with floating point values representing
-        the average duration of the compilation of a package.
+        This function returns a datetime.timedelta with the average duration
+        of the compilation of a package.
 
         When unable to determine an average, the function returns None. """
+    # e.g. "1600000000:  >>> emerge (1 of 2) sys-libs/zlib-1.3 to /"
+    pattern = re.compile(r"^(\d+):\s+(>>>|::: completed) emerge \(\d+ of \d+\) ([^/\s]+/%s-\d\S*)"
+                         % re.escape(package_name))
+    started = {}  # start time of the merges that have not finished yet
+    durations = []
     try:
-        start_time = 0.0
-        end_time = 0.0
-        total_time = datetime.timedelta()
-        emerge_count = 0
-        log_file = open(log_file_name)
-        package_name_escaped = ""
-        # Let's excape characters like + before we try to compile the regular
-        #expression
-        for i in range(0, len(package_name)):
-            if package_name[i] == "+" or package_name[i] == "-":
-                package_name_escaped += "\\"
-            package_name_escaped += package_name[i]
-        # Now that we already escaped the "special characters", we
-        # can start searching the logs
-        start_pattern = re.compile("^[0-9]+:  >>> emerge.*%s*." %
-                                                           package_name_escaped)
-        end_pattern = re.compile("^[0-9]+:  ::: completed emerge.*%s*." %
-                                                           package_name_escaped)
-        lines = log_file.readlines()
-        for i in range(1, len(lines)):
-            if start_pattern.match(lines[i]):
-                tokens = lines[i].split()
-                #start_time = string.atof((tokens[0])[0:-1])
-                start_time = float((tokens[0])[0:-1])
-                for j in range(i+1, len(lines)):
-                    if start_pattern.match(lines[j]):
-                        # We found another start pattern before finding an
-                        # end pattern.  That probably means emerge died before
-                        # finishing what it was doing.
-                        # We'll ignore it and continue searching.
-                        break
-                    if end_pattern.match(lines[j]):
-                        # Looks like we found a matching end statement.
-                        tokens = lines[j].split()
-                        #end_time = string.atof((tokens[0])[0:-1])
-                        end_time = float((tokens[0])[0:-1])
-                        emerge_count += 1
-                        total_time = total_time +\
-                                (datetime.datetime.fromtimestamp(end_time) -
-                                datetime.datetime.fromtimestamp(start_time))
-                        break
-        if emerge_count > 0:
-            return total_time / emerge_count
-        else:
-            return None
-    except:
-        raise BadLogFile(_("Error reading emerge log file.  Check file permissions, or check for corrupt log file."))
+        with open(log_file_name, encoding='utf-8', errors='replace') as log_file:
+            for line in log_file:
+                match = pattern.match(line)
+                if not match:
+                    continue
+                when, action, cpv = match.groups()
+                if action == '>>>':
+                    # If it already was started, then emerge probably died before
+                    # finishing what it was doing. Ignore it and use the new one.
+                    started[cpv] = int(when)
+                elif cpv in started:
+                    durations.append(int(when) - started.pop(cpv))
+    except OSError as e:
+        raise BadLogFile(_("Error reading emerge log file.  Check file permissions, or check for corrupt log file.")) from e
+    if durations:
+        return datetime.timedelta(seconds=sum(durations) / len(durations))
+    return None
 
 def pretend_check(command_string):
-    isPretend = (re.search("--pretend", command_string) != None)
-    if not isPretend:
-        tmpcmdline = command_string.replace('sudo -p "Password: "', "").split()
-        #debug.dprint(tmpcmdline)
-        for x in tmpcmdline:
-            if x[0:1]=="-"and x[1:2]!="-":
-                for y in x[1:]:
-                    #debug.dprint(y)
-                    if y == "p":
-                        #debug.dprint("found it")
-                        isPretend = True
-    return isPretend
+    """ return True if the command has the --pretend or -p option """
+    command = split_root_prefix(command_string)[1]
+    try:
+        args = shlex.split(command)
+    except ValueError:  # unbalanced quotes
+        args = command.split()
+    return any(arg == '--pretend' or re.match(r"-[^-]*p", arg) for arg in args)
 
 def help_check(command_string):
-    return (re.search("--help", command_string) != None)
+    return "--help" in command_string
 
 def info_check(command_string):
-    return (re.search("emerge info", command_string) != None)
+    return re.search("emerge (--)?info", command_string) is not None
 
 def get_set_name(file):
         if file:

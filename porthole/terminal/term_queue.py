@@ -44,27 +44,23 @@
 """
 
 # import external [system] modules
-import gi
+from gettext import gettext as _
 
-gi.require_version('Gtk', '3.0')
-gi.require_version('Gdk', '3.0')
-gi.require_version('Pango', '1.0')
-from types import BuiltinFunctionType, BuiltinMethodType, FunctionType, MethodType
+from gi.repository import Gdk, GdkPixbuf, GObject, Gtk
 
-gi.require_version('GdkPixbuf', '2.0')
-from gi.repository import Gdk, GdkPixbuf, GLib, GObject, Gtk, Pango
-
-from porthole.dialogs.simple import SingleButtonDialog
-from porthole.terminal.constants import *
+from porthole.dialogs.simple import SingleButtonDialog, message_dialog
+from porthole.terminal.constants import (
+    COMPLETED,
+    EXECUTE,
+    FAILED,
+    KILLED,
+    PAUSED,
+    PENDING,
+    TAB_QUEUE,
+)
 from porthole.utils import debug
-
-#import signal, os, pty, threading, time, sre, portagelib
-#import datetime, pango, errno
-#from porthole.utils import Dispatcher
-#from porthole.readers import ProcessOutputReader
 from porthole.utils.utils import get_treeview_selection
 
-FUNCTIONTYPES = [FunctionType, MethodType, BuiltinFunctionType, BuiltinMethodType]
 
 class QueueModel(Gtk.ListStore):
     def __init__(self):
@@ -89,48 +85,11 @@ class QueueModel(Gtk.ListStore):
                                 'killed_id': 8
                                 }
 
-    def copy(self, path,  mytype = 'tuple'):
-        """perform a data copy
-            return a tuple of the data in the correct order
-        """
-        #debug.dprint("QueueModel: copy(); mytype = " + mytype)
-        iter = self.get_iter(path)
-        if mytype == 'tuple':
-            myval = []
-            for i in self.column:
-                myval.append(self.get_value(iter, self.column[i]))
-            return tuple(myval)
-        elif mytype == 'dict':
-            myval = {}
-            for i in self.column:
-                myval[i] = self.get_value(iter, self.column[i])
-            return myval
-
-    def get_column_list(self):
-        """retrun a dictionary of the column names and position in the data structure
-        """
-        return self.column.copy()
-
     def set_data(self, iter, data):
-        if iter:
-            if isinstance(data, dict):
-                debug.dprint("QueueModel: set_data(); dict data['icon'] type = " + str(type(data['icon'])))
-                for i in data:
-                    self.set_value(iter,self.column[i], data[i])
-            elif isinstance(data, list):
-                debug.dprint("QueueModel: set_data(); list data = " + str(data))
-                #if type(data[self.column['icon']]) is NoneType:
-                self.set(iter, self.column['icon'], data[self.column['icon']],
-                                    self.column['name'], data[self.column['name']],
-                                    self.column['command'], data[self.column['command']],
-                                    self.column['id'], data[self.column['id']],
-                                    self.column['sender'], data[self.column['sender']],
-                                    self.column['callback'], data[self.column['callback']],
-                                    self.column['completed'], data[self.column['completed']]
-                            )
-            return True
-        else:
-            return False
+        """set the values from data, a dictionary with the names of the columns as keys"""
+        for name, value in data.items():
+            self.set_value(iter, self.column[name], value)
+
 
 class TerminalQueue:
     """A QUEUE queue"""
@@ -178,13 +137,16 @@ class TerminalQueue:
             (self.play_btn, Gtk.StateType.NORMAL, "#4EBA44"),
             (self.play_btn, Gtk.StateType.PRELIGHT, "#58F64A"),
         ]:
-            _ok, _color = Gdk.color_parse(color_str)
-            if _ok: btn.modify_fg(state, _color)
+            btn.modify_fg(state, Gdk.color_parse(color_str))
         # initialize the model
         self.queue_model = QueueModel()
         # initialize some variables
         self.task_completed = True
         self.queue_paused = False
+        self.killed_id = None
+        self.start_when_done = False
+        # the last process that was started
+        self.process_iter = None
         self.clear()
         # catch clicks to the queue tree
         self.queue_tree.connect("cursor-changed", self.clicked)
@@ -221,9 +183,10 @@ class TerminalQueue:
     def add(self, package_name, command_string, callback, sender):
         """ Add a process to the queue """
         debug.dprint("TERM_QUEUE: add(): command = " + str(command_string))
-        # if the last process was killed, check if it's the same thing
-        self.resume_string = None
+        self.new_window = False
         skip_first = False
+        restart = False
+        # if the last process was killed, check if it's the same thing
         if self.killed_id:
             debug.dprint("TERM_QUEUE: add(): self.killed is true")
             if package_name == self.get_name() and command_string == self.get_command():
@@ -232,70 +195,45 @@ class TerminalQueue:
                 message = _("The package you selected is already in the emerge queue,\n" \
                             "but it has been killed. Would you like to resume the emerge?")
                 result = self.resume_dialog(message)
-                if result == Gtk.ResponseType.ACCEPT: # Execute
-                    self.cleanup()
-                elif result == Gtk.ResponseType.YES: # Resume
-                    self.resume_string = " --resume"
-                else: # Cancel
+                if result == Gtk.ResponseType.YES: # Resume
+                    self.append_to_command(" --resume")
+                elif result != Gtk.ResponseType.ACCEPT: # Cancel
                     return False
-                # add resume to the command only if it's queue id matches.
-                # this allows Resume to restart the queue if the killed process was removed from the queue
-                if self.killed_id == self.queue_model.get_value(self.process_iter, self.queue_model.column['id']):
-                    command = self.queue_model.get_value(self.process_iter, self.queue_model.column['command'])
-                    command += self.resume_string
-                    self.queue_model.set_value(self.process_iter, self.queue_model.column['command'], str(command))
-            else: # clean up the killed process
-                self.cleanup()
+                restart = True
+            else: # skip the killed process
                 skip_first = True
+            self.cleanup()
 
-        if self.resume_string is None:
-            debug.dprint("TERM_QUEUE: add(): resume is None")
+        if not restart:
             # check if the package is already in the emerge queue
-            if self.process_iter:
-                search_iter = self.process_iter.copy()
-                while search_iter:
-                    command = self.queue_model.get_value(search_iter, self.queue_model.column['command'])
-                    name = self.queue_model.get_value(search_iter, self.queue_model.column['name'])
-                    if package_name == name and command_string == command:
-                        debug.dprint("TERM_QUEUE: add(): repeat command match")
-                        # Let the user know it's already in the list
-                        message = _("The package you selected is already in the emerge queue!")
-                        debug.dprint("TERM_QUEUE: add(); gettext result = " + _("Error Adding Package To Queue!"))
-                        SingleButtonDialog(_("Error Adding Package To Queue!"), None,
-                                            message, None, _("OK"))
-                        debug.dprint("TERM_QUEUE: add(): returning from match dialog & returning")
-                        return  False
-                    search_iter = self.queue_model.iter_next(search_iter)
-                del search_iter
-        # show the window if it isn't visible
-        if  self.new_window:
-            self.new_window = False
-        if self.resume_string is None:
+            search_iter = self.process_iter
+            if search_iter is None or self.get_completed() or skip_first:
+                search_iter = self.next_iter()
+            while search_iter:
+                if (package_name == self.queue_model.get_value(search_iter, self.queue_model.column['name'])
+                        and command_string == self.queue_model.get_value(search_iter, self.queue_model.column['command'])):
+                    debug.dprint("TERM_QUEUE: add(): repeat command match")
+                    # Let the user know it's already in the list
+                    message = _("The package you selected is already in the emerge queue!")
+                    SingleButtonDialog(_("Error Adding Package To Queue!"), self.window,
+                                        message, None, _("OK"))
+                    return False
+                search_iter = self.queue_model.iter_next(search_iter)
             # add to the queue tab
-            insert_iter = self.queue_model.append() #insert_before(None, None)
-            self.queue_model.set_data(insert_iter,{'icon':None, 'name':str(package_name), 'command':str(command_string),
-                                                                            'id':self.next_id, 'sender':str(sender), 'callback':callback, 'completed': False})
-            if self.queue_paused and self.paused_iter == None:
-                self.paused_id = self.process_id+1
-                if self.process_iter:
-                    self.paused_iter = self.queue_model.iter_next(self.process_iter)
-                elif self.next_id == 1:
-                    self.paused_iter = self.queue_model.get_iter_first()
-                self.set_icon(PAUSED, self.paused_id)
-            self.next_id += 1
+            insert_iter = self.queue_model.append()
+            self.queue_model.set_data(insert_iter, {'name': str(package_name), 'command': str(command_string),
+                                                    'sender': str(sender), 'callback': callback, 'completed': False})
+            self.refresh()
         # show the queue tab!
         self.show_queue()
         self.qmenu_items["clear_queue"].set_sensitive(True)
         # if no process is running, let's start one!
-        if not self.reader.process_running:
-            self.start(skip_first)
+        self.start(skip_first)
         return True
 
     def cleanup( self ):
         """clean up a killed process in order to continue in the queue without resuming"""
         debug.dprint("TERM_QUEUE: cleanup(); cleaning up killed process")
-        self.resume_string = None
-        self.resume_available = False
         self.killed_id = None
         self.set_resume(False)
 
@@ -304,135 +242,118 @@ class TerminalQueue:
         self.term.show_tab(TAB_QUEUE)
         self.queue_menu.set_sensitive(True)
 
+    def next_iter(self):
+        """returns the iter of the first process that was not started yet, or None"""
+        if self.process_iter is None:
+            return self.queue_model.get_iter_first()
+        return self.queue_model.iter_next(self.process_iter)
+
+    def refresh(self):
+        """update everything that depends on the position of the items in the queue"""
+        for number, row in enumerate(self.queue_model, 1):
+            row[self.queue_model.column['id']] = number
+        self.process_id = self.get_id()
+        self.next_id = len(self.queue_model) + 1
+        # only the first pending process gets an icon while the queue is paused
+        icon = self.render_icon("gtk-media-pause") if self.queue_paused else None
+        pending = self.next_iter()
+        while pending:
+            self.queue_model.set_value(pending, self.queue_model.column['icon'], icon)
+            icon = None
+            pending = self.queue_model.iter_next(pending)
+        self.set_menu_state()
+        self.clicked()
+
     def restart(self, *widget):
         """re-start the queue"""
         debug.dprint("TERM_QUEUE: restart()")
         self.queue_paused = False
         self.set_btn_menus()
-        self.set_icon(PENDING, self.paused_id, self.paused_path)
+        self.refresh()
         if self.task_completed:
             debug.dprint("TERM_QUEUE: restart(); task is completed, calling start()")
-            self.start(False)
+            self.start(self.killed_id is not None)
 
     # skip_first needs to be true for the menu callback
     def start(self, skip_first = True):
-        """skips the first item in the queue,
+        """runs the next process in the queue, or the one that was killed again
+        unless skip_first is true.
         returns True if all completed, False if pending commands"""
         debug.dprint("TERM_QUEUE: start(%s)" %str(skip_first))
         if self.queue_paused:
             debug.dprint("TERM_QUEUE: start(); queue paused... returning")
             return False
-        if skip_first:
-            debug.dprint("TERM_QUEUE: start();         ==> skipping killed process")
-            self.resume_available = False
-            if self.term.tab_showing[TAB_QUEUE]:
-                # update the queue tree wait for it to return, it might prevent crashes
-                result = self.clicked(self.queue_tree)
-            # remove process from list
-            next(self)
-        # check for pending processes, and run them
-        debug.dprint("TERM_QUEUE: start();         ==> check for pending processes, and run them process_iter = " +str(self.process_iter))
-        if self.process_iter and not self.get_completed():
-                self.run_process()
+        if self.reader.process_running:
+            # if it was killed then done() will not start the next one.
+            self.start_when_done = True
+            self.skip_when_done = skip_first
+            return False
+        self.start_when_done = False
+        if self.process_iter and not self.get_completed() and not skip_first:
+            next_iter = self.process_iter
         else:
-            debug.dprint("TERM_QUEUE: start();         ==> try setting to next iter")
-            next(self)
-            if self.process_iter:
-                debug.dprint("TERM_QUEUE: start();         ==> next iter=good; checking process_iter is completed, self.get_completed = %s" %self.get_completed())
-                debug.dprint("TERM_QUEUE: start();   new process iter id = %d" %self.get_id())
-                if not self.get_completed():
-                    self.run_process()
-            else:
-                debug.dprint("TERM_QUEUE: start(): all processes finished!")
-                # re-activate the open/save menu items
-                self.save_menu.set_sensitive(True)
-                self.save_as_menu.set_sensitive(True)
-                self.open_menu.set_sensitive(True)
-                return True
-        debug.dprint("TERM_QUEUE: start(); finished... returning")
-        return False
+            next_iter = self.next_iter()
+        self.cleanup()
+        if next_iter:
+            self.process_iter = next_iter
+            self.run_process()
+            return False
+        debug.dprint("TERM_QUEUE: start(): all processes finished!")
+        # re-activate the open/save menu items
+        self.save_menu.set_sensitive(True)
+        self.save_as_menu.set_sensitive(True)
+        self.open_menu.set_sensitive(True)
+        return True
 
     def run_process(self):
+        """run the process at process_iter"""
         command = self.get_command()
-        self.process_id = self.get_id()
+        self.refresh()
         debug.dprint("TERM_QUEUE: There are pending processes, running now..id = " + str(self.process_id) + ". [" + command + "]" )
         self.task_completed = False
         self.set_process(EXECUTE)
         self._run(command, self.process_id)
-        self.last_run_iter = self.process_iter.copy()
-
-    def __next__( self):
-        debug.dprint("TERM_QUEUE: next();" )
-        if self.last_run_iter == None:
-            self.process_iter = self.queue_model.get_iter_first()
-            debug.dprint("TERM_QUEUE: next(); setting process_iter to iter_first()" )
-            self.last_run_iter = self.process_iter.copy()
-            return
-        elif self.last_run_iter and not self.process_iter:
-            self.process_iter = self.last_run_iter.copy()
-            debug.dprint("TERM_QUEUE: next(); setting process_iter to last_run_iter" )
-        try:
-            debug.dprint("TERM_QUEUE: next(); trying to set process_iter to iter_next() current id=%d" %self.get_id())
-            self.process_iter = self.queue_model.iter_next(self.last_run_iter)
-            debug.dprint("TERM_QUEUE: next(); new process_iter id=%d" %self.get_id())
-        except StopIteration:
-            debug.dprint("TERM_QUEUE: next();  StopIteration exception" )
-            pass
 
     def pause(self, *widget):
         """pauses the queue"""
         if self.queue_paused:
             debug.dprint("TERM_QUEUE: pause(); queue already paused")
             return True
-        self.paused_id = self.process_id + 1
-        debug.dprint("TERM_QUEUE: pause(); pausing queue at id = " + str(self.paused_id))
         self.queue_paused = True
         self.set_btn_menus()
-        self.paused_path = self.queue_model.get_path(self.process_iter)[0] +1
-        if self.paused_path < len(self.queue_model):
-            self.paused_iter = self.queue_model.get_iter(self.paused_path)
-            if self.paused_iter:
-                self.set_icon(PAUSED, self.paused_id)
-        debug.dprint("TERM_QUEUE: pause(); queue paused... returning, paused_iter = " + str(self.paused_iter))
+        self.refresh()
+        debug.dprint("TERM_QUEUE: pause(); queue paused... returning")
         return True
 
     def timer(self, *widget):
         """a queue timer"""
         pass
 
+    def get_path(self, iter):
+        """returns the position of iter in the queue"""
+        return self.queue_model.get_path(iter)[0]
+
+    def selected_pending(self):
+        """returns the iter of the selected item if it was not started yet, or else None"""
+        selected_iter = get_treeview_selection(self.queue_tree)
+        first = self.next_iter()
+        if selected_iter and first and self.get_path(selected_iter) >= self.get_path(first):
+            return selected_iter
+        return None
+
     def items_switch(self, direction):
         """ Switch two adjacent queue items;
             direction is either 1 [down] or -1 [up] """
         debug.dprint("TERM_QUEUE: Switching queue items.")
-        # get the selected iter
-        selected_iter = get_treeview_selection(self.queue_tree)
-        # get its path
-        path = self.queue_model.get_path(selected_iter)[0]
-        # only move up if it's not the first entry,
-        # only move down if it's not the last entry
-        if (not direction and path > 0) or \
-            (direction and path < len(self.queue_model)):
-            # get the adjacent values
-            destination_iter = self.queue_model.get_iter(path + direction)
-            destination_id = self.queue_model.get_value(destination_iter, self.queue_model.column['id'])
-            destination_icon = self.queue_model.get_value(destination_iter, self.queue_model.column['icon'])
-            sel_id = self.queue_model.get_value(selected_iter, self.queue_model.column['id'])
-            sel_icon = self.queue_model.get_value(selected_iter, self.queue_model.column['icon'])
-            # switch places and make sure the original is still selected
-            self.queue_model.swap(selected_iter, destination_iter)
-            self.queue_model.set_value(selected_iter, self.queue_model.column['id'], destination_id)
-            self.queue_model.set_value(destination_iter, self.queue_model.column['id'], sel_id)
-            if self.paused_path == path or self.paused_path == path + direction:
-                self.queue_model.set_value(selected_iter, self.queue_model.column['icon'], destination_icon)
-                self.queue_model.set_value(destination_iter, self.queue_model.column['icon'], sel_icon)
-                self.paused_iter = self.queue_model.get_iter(self.paused_path)
-            self.queue_tree.get_selection().select_path(path + direction)
-        else:
-            debug.dprint("TERM_QUEUE: cannot move first or last item")
-
+        selected_iter = self.selected_pending()
+        if selected_iter:
+            path = self.get_path(selected_iter) + direction
+            # only move up if it's not the first pending entry,
+            # only move down if it's not the last entry
+            if self.get_path(self.next_iter()) <= path < len(self.queue_model):
+                self.queue_model.swap(selected_iter, self.queue_model.get_iter(path))
         # We're done, reset queue moves
-        result = self.clicked(self.queue_tree)
-        del path, selected_iter, destination_iter, sel_id, sel_icon, destination_id, destination_icon
+        self.refresh()
 
     def move_item_up(self, widget):
         """ Move selected queue item up in the queue """
@@ -443,251 +364,90 @@ class TerminalQueue:
         self.items_switch(1)
 
     def move_item_top(self, widget):
+        """ Move selected queue item before the other pending ones, pauses the queue """
         debug.dprint("TERM_QUEUE: move_item_top()")
-        # pause the queue so it does not get messed up while we are moving things
-        paused = self.pause()
-        my_paused_id = self.queue_model.get_value(self.paused_iter, self.queue_model.column['id'])
-        debug.dprint("TERM_QUEUE: move_item_top(); back from paused, paused_iter, id = " + str(self.paused_iter) + ", " + str(my_paused_id))
-        # get the selected iter
-        selected_iter = get_treeview_selection(self.queue_tree)
-        if not selected_iter:
-            debug.dprint("TERM_QUEUE: move_item_top(); selected_iter == None, returning, no selection active")
-            return False
-        #path = self.queue_model.get_path(selected_iter)[0]
-        try:
-            self.queue_model.move_before(selected_iter, self.paused_iter)
-        except:
-            debug.dprint("TERM_QUEUE: move_item_top(); exception moving selected_iter before paused_iter")
-        debug.dprint("TERM_QUEUE: move_item_top(); paused_id, paused_path = " + str(self.paused_id) + ", " + str(self.paused_path))
-        self.set_icon(PENDING, self.paused_id, self.paused_path+1)
-        self.paused_iter = selected_iter.copy()
-        debug.dprint("TERM_QUEUE: move_item_top(); renumber id's")
-        self.renum_ids(self.paused_path, self.paused_id)
-        self.set_icon(PAUSED,self.paused_id, self.paused_path)
-        # We're done, reset queue moves
-        result = self.clicked(self.queue_tree)
-        del paused, selected_iter
+        self.pause()
+        selected_iter = self.selected_pending()
+        if selected_iter:
+            first = self.next_iter()
+            if self.get_path(selected_iter) != self.get_path(first):
+                self.queue_model.move_before(selected_iter, first)
+        self.refresh()
 
     def move_item_bottom(self, widget):
+        """ Move selected queue item to the end of the queue, pauses the queue """
         debug.dprint("TERM_QUEUE: move_item_bottom()")
-        # pause the queue so it does not get messed up while we are moving things
-        paused = self.pause()
-        my_paused_id = self.queue_model.get_value(self.paused_iter, self.queue_model.column['id'])
-        debug.dprint("TERM_QUEUE: move_item_bottom(); back from paused, paused_iter, id = " + str(self.paused_iter) + ", " + str(my_paused_id))
-        # get the selected iter
-        selected_iter = get_treeview_selection(self.queue_tree)
-        if not selected_iter:
-            debug.dprint("TERM_QUEUE: move_item_top(); selected_iter == None, returning, no selection active")
-            return False
-        path = self.queue_model.get_path(selected_iter)[0]
-        try:
-            id = self.queue_model.get_value(selected_iter,  self.queue_model.column['id'])
-            end_iter = self.queue_model.get_iter(self.next_id-2)
-            self.queue_model.move_after(selected_iter, end_iter)
-        except Exception as e:
-            debug.dprint("TERM_QUEUE: move_item_bottom(); exception moving selected_iter, exception :" + str(e))
-        if path == self.paused_path:
-            debug.dprint("TERM_QUEUE: move_item_bottom(); detected paused item moved, resetting paused_iter, etc., path, paused_path = "  + str(path) + ", " + str(self.paused_path))
-            self.set_icon(PAUSED, self.paused_id, self.paused_path)
-            try:
-                self.queue_model.set_value(selected_iter, self.queue_model.column['icon'], None)
-                self.paused_iter = self.queue_model.get_iter(self.paused_path)
-            except Exception as e:
-                debug.dprint("TERM_QUEUE: move_item_bottom(); exception resetting paused_iter, exception :" + str(e))
-        self.renum_ids(path, id)
-        # We're done, reset queue moves
-        result = self.clicked(self.queue_tree)
-        del end_iter, selected_iter, id, path, paused
+        self.pause()
+        selected_iter = self.selected_pending()
+        if selected_iter:
+            self.queue_model.move_before(selected_iter, None)  # None = the end
+        self.refresh()
 
     def remove_item(self, widget):
         """ Remove the selected item from the queue """
-        # get the selected iter
         selected_iter = get_treeview_selection(self.queue_tree)
-        path = self.queue_model.get_path(selected_iter)[0]
-        # find if this item is still in our process list
-        name = get_treeview_selection(self.queue_tree, self.queue_model.column['name'])
-        if selected_iter:
-            id = get_treeview_selection(self.queue_tree, self.queue_model.column['id'])
-            debug.dprint("TERM_QUEUE: remove_item(); id = " + str(id) + " next_id = " + str(self.next_id) + " paused_id = " + str(self.paused_id))
-            self.queue_model.remove(selected_iter)
-            # iters are no longer valid.  reset them
-            if self.process_id:
-                self.locate_id(self.process_id)
-                self.process_iter = self.locate_iter.copy()
-                self.last_run_iter = self.locate_iter.copy()
-            if self.queue_paused:
-                self.paused_iter = self.queue_model.get_iter(self.paused_path)
-            self.next_id -= 1
-            if id < self.next_id:
-                self.renum_ids(path, id)
-                if id == self.paused_id:
-                    self.set_icon(PAUSED, id, path)
-        self.set_menu_state()
-        # We're done
-        del name, id, selected_iter, path
-
-    def renum_ids(self, path, id):
-        if not id or  path == None:
+        if not selected_iter:
             return
-        try:
-            iter = self.queue_model.get_iter(path)
-            while iter:
-                self.queue_model.set_value(iter, self.queue_model.column['id'], id)
-                iter = self.queue_model.iter_next(iter)
-                id += 1
-        except:
-            debug.dprint("TERM_QUEUE: renum_ids; exception raised during renumber, path, id = " +str(path) + ", " + str(id))
-        del iter
+        path = self.get_path(selected_iter)
+        if self.process_iter and path == self.get_path(self.process_iter):
+            if self.reader.process_running or not self.task_completed:
+                return
+            # continue after the one before it
+            self.process_iter = self.queue_model.get_iter(path - 1) if path > 0 else None
+            self.cleanup()
+        self.queue_model.remove(selected_iter)
+        self.refresh()
 
     def clicked(self, *widget):
         """Handle clicks to the queue treeview"""
-        debug.dprint("TERM_QUEUE: clicked()")
-        # get the selected iter
         selected_iter = get_treeview_selection(self.queue_tree)
-        # get its path
-        try:
-            path = self.queue_model.get_path(selected_iter)[0]
-        except:
-            debug.dprint("TERM_QUEUE: Couldn't get queue view treeiter path, " \
-                    "there is probably nothing selected.")
-            del selected_iter
+        if not selected_iter:
+            debug.dprint("TERM_QUEUE: clicked(); there is nothing selected.")
+            self.set_queue_moves([False, False, False, False, False])
             return False
-        # if the item is already run
-        # don't make the controls sensitive and return
-        name = get_treeview_selection(self.queue_tree, self.queue_model.column['name'])
-        killed = get_treeview_selection(self.queue_tree, self.queue_model.column['killed'])
-        id = get_treeview_selection(self.queue_tree, self.queue_model.column['id'])
-        #in_list = 0
-        if id <= self.process_id: #not in_list or in_list == 1:
-            state = [False, False, False, False]
-            if id == self.process_id and not killed :
-                state.append(False)
-            else:
-                state.append(True)
-            self.set_queue_moves(state)
-            debug.dprint("TERM_QUEUE: clicked(); finished... returning")
-            del selected_iter, id, name, killed, state
+        id = self.queue_model.get_value(selected_iter, self.queue_model.column['id'])
+        if id <= self.process_id:
+            # if the item is already run don't make the move controls sensitive
+            can_remove = id != self.process_id or self.task_completed
+            self.set_queue_moves([False, False, False, False, can_remove])
             return True
         # if we reach here it's still needs to be processed
         # set the correct directions sensitive
         # shouldn't be able to move the top item up, etc...
-        debug.dprint("TERM_QUEUE: clicked(); id = " + str(id) + " next_id = " +str(self.next_id) + " process_id = " + str(self.process_id))
-        if id == self.process_id + 1 or path == 0:
-            # set move_top and move_up
-            state = [False, False]
-            debug.dprint("TERM_QUEUE: clicked(); 550 set top,up to False,False")
-            if id == self.next_id - 1:
-                # set move_down and move_bottom
-                state += [False, False]
-                debug.dprint("TERM_QUEUE: clicked(); 554 set down,bottom to False,False")
-            else:
-                state += [True, True]
-                debug.dprint("TERM_QUEUE: clicked();  557 set down,bottom to True,True")
-        elif id == self.next_id - 1:
-            state = [True, True, False, False]
-            debug.dprint("TERM_QUEUE: clicked();560 set top,up,down,bottom to True,True,False,False")
-        else:
-            # enable moving the item
-            state = [True, True, True, True]
-            debug.dprint("TERM_QUEUE: clicked(); 564 set full move True,True,True,True")
-        # activate the delete item in state
-        state.append(True)
-        self.set_queue_moves(state)
-        #debug.dprint("TERM_QUEUE: clicked(); finished... returning")
-        del selected_iter, id, name, killed, state
+        up = id > self.process_id + 1
+        down = id < self.next_id - 1
+        self.set_queue_moves([up, up, down, down, True])
         return True
 
     def clear( self, *widget ):
+        """clear the queue, only the current process stays in it if it has not finished"""
         debug.dprint("TERM_QUEUE: clear();")
-        # check that task are completed
-        if not self.task_completed:
-            self.pause()
-            return
-        self.queue_model.clear()
-        self.set_queue_moves([False, False, False, False, False, False])
-        if self.queue_paused:
-            self.paused_id = 1
-            self.paused_path = 0
+        if self.task_completed:
+            self.process_iter = None
+            self.killed_id = None
+            self.queue_model.clear()
         else:
-            self.paused_id = None
-            self.paused_path = None
-        self.process_id = 0
-        self.next_id = 1
-        self.paused_iter = None
-        self.process_iter = None
-        self.last_run_iter = None
-        self.task_completed = True
-        self.killed_id = None
+            for iter in [row.iter for row in self.queue_model]:
+                if self.queue_model.get_value(iter, self.queue_model.column['id']) != self.process_id:
+                    self.queue_model.remove(iter)
+        self.refresh()
+        self.qmenu_items["clear_queue"].set_sensitive(False)
 
     def set_queue_moves(self, state):
-        if state:
-            for x in range(len(state)):
-                if state[x] != None:
-                    self.qmenu_items[self.qmenu_keys[x]].set_sensitive(state[x])
-        return
+        for x, sensitive in enumerate(state):
+            self.qmenu_items[self.qmenu_keys[x]].set_sensitive(sensitive)
 
-    def locate_id( self, process_id ):
-        debug.dprint("TERM_QUEUE: locate_id(); looking for process_id = " + str(process_id))
-        # try to be smart about it
-        path = int(process_id) -1
-        try:
-            self.locate_iter = self.queue_model.get_iter(path)
-            id = self.queue_model.get_value(self.locate_iter,self.queue_model.column['id'])
-            if id != process_id:
-                #debug.dprint("TERM_QUEUE: locate_id(); ID mismatch, something is out of sink")
-                raise Exception("ID mismatch", id, process_id)
-        except Exception as e:
-            debug.dprint("TERM_QUEUE: locate_id(); execption raised = " + str(e) + " ^^^ path = " + str(path))
-            self.locate_iter = self.queue_model.get_iter_first()
-            while self.queue_model.get_value(self.locate_iter,self.queue_model.column['id']) != process_id:
-                try:
-                    self.locate_iter = self.queue_model.iter_next(self.locate_iter)
-                except StopIteration:
-                    break
-        debug.dprint("TERM_QUEUE: locate_id(); ended up with locate_iter id = %d, looking for %d" \
-                %(self.queue_model.get_value(self.locate_iter,self.queue_model.column['id']),process_id))
-        return
-
-    def set_icon( self, action_type, process_id, *path):
-        debug.dprint("TERM_QUEUE: set_icon(); type = " + str(action_type))
-        icon = None
-        if action_type == KILLED:
-            icon = "gtk-cancel"
-        elif action_type == FAILED:
-            icon = "gtk-stop"
-        elif action_type == COMPLETED:
-            icon = "gtk-apply"
-        elif action_type == EXECUTE:
-            icon = "gtk-execute"
-        elif action_type == PAUSED:
-            icon = "gtk-media-pause"
-        elif action_type == PENDING:
-            icon = None
-        if icon:
-            if path:
-                debug.dprint("TERM_QUEUE: set_icon(): have valid icon and path")
-                iter = self.queue_model.get_iter(path)
-                #if not self.get_completed():
-                self.queue_model.set_value(iter, self.queue_model.column['icon'], self.render_icon(icon))
-            else:
-                try:
-                    current_id = self.get_id()
-                    #debug.dprint("TERM_QUEUE: set_icon(): process_id = %d, queue_model id = %d" %(process_id, current_id))
-                    if process_id == current_id:
-                        #debug.dprint("TERM_QUEUE: set_icon(): process_id's match")
-                        self.queue_model.set_value(self.process_iter, self.queue_model.column['icon'], self.render_icon(icon))
-                    else:
-                        #debug.dprint("TERM_QUEUE: set_icon(): process_id's DON'T match")
-                        self.locate_id(process_id)
-                        #debug.dprint("TERM_QUEUE: set_icon(): back from locate_id()")
-                        self.queue_model.set_value(self.locate_iter, self.queue_model.column['icon'], self.render_icon(icon))
-                except Exception as e:
-                    debug.dprint("TERM_QUEUE: set_icon(): blasted #!* exception %s" %str(e))
-        else: # no icon
-            self.locate_id(process_id)
-            #debug.dprint("TERM_QUEUE: set_icon(): back from locate_id()")
-            self.queue_model.set_value(self.locate_iter, self.queue_model.column['icon'], None)
-
+    def set_icon( self, action_type):
+        """set the icon of the current process"""
+        icon = {KILLED: "gtk-cancel",
+                FAILED: "gtk-stop",
+                COMPLETED: "gtk-apply",
+                EXECUTE: "gtk-execute",
+                PAUSED: "gtk-media-pause",
+                PENDING: None}[action_type]
+        if self.process_iter:
+            self.queue_model.set_value(self.process_iter, self.queue_model.column['icon'],
+                                       self.render_icon(icon) if icon else None)
 
     def render_icon(self, icon):
         """ Render an icon for the queue tree """
@@ -695,32 +455,24 @@ class TerminalQueue:
                     size = Gtk.IconSize.MENU, detail = None)
 
     def set_process( self, action_type):
+        """set the state of the current process"""
         if action_type == KILLED:
-            #self.set_icon(action_type, self.process_id)
             self.killed_id = self.process_id
         elif action_type in [COMPLETED, FAILED]:
             self.set_completed(True)
-        #else:
-        self.set_icon(action_type, self.process_id)
+        self.set_icon(action_type)
         return self.process_id
 
     def done( self, result):
+        """the current process has finished, start the next one unless it was killed"""
         debug.dprint("TERM_QUEUE: done(); result = " + str(result))
         self.set_process(result)
-        if self.last_run_iter:
-            self.last_run_iter = self.process_iter.copy() #self.queue_model.iter_next(self.last_run_iter)
-        else:
-            self.last_run_iter = self.queue_model.get_iter_first()
         self.task_completed = True
-        if not self.queue_paused:
-            # get the next process
-            next(self)
-            # check for pending processes, and run them
+        if result != KILLED:
             self.start(False)
-        if self.term.tab_showing[TAB_QUEUE]:
-            # update the queue tree
-            wait_for = self.clicked()
-            del wait_for
+        elif self.start_when_done:
+            self.start(self.skip_when_done)
+        self.clicked()
 
     def get_callback( self ):
         if self.process_iter:
@@ -758,13 +510,6 @@ class TerminalQueue:
         else:
             return True
 
-    def get_process( self ):
-        name = self.get_name()
-        command - get_command()
-        callback = self.get_callback()
-        id = self.get_id()
-        return [name, command, id, callback]
-
     def set_completed( self, state ):
         """set the queue model completed state (boolean)
             returns a success boolean (optional)"""
@@ -775,25 +520,24 @@ class TerminalQueue:
             return False
 
     def set_menu_state( self ):
-        if self.process_id <  self.next_id - 1:
-            self.skip_queue_menu.set_sensitive(True)
-        else:
-            self.skip_queue_menu.set_sensitive(False)
+        self.skip_queue_menu.set_sensitive(self.next_iter() is not None)
+
+    def append_to_command(self, options):
+        """add options to the command of the current process"""
+        self.queue_model.set_value(self.process_iter, self.queue_model.column['command'],
+                                   self.get_command() + options)
 
     def resume( self, *widget):
-        # add resume to the command only if it's queue id matches.
-        # this allows Resume to restart the queue if the killed process was removed from the queue
-        if self.killed_id == self.queue_model.get_value(self.process_iter, self.queue_model.column['id']):
-            command = self.get_command()
-            command += " --resume"
-            self.queue_model.set_value(self.process_iter, self.queue_model.column['command'], command)
+        """ Resume killed process """
+        # add resume to the command only if the killed process was not removed from the queue
+        if self.killed_id:
+            self.append_to_command(" --resume")
         self.start(False)
 
     def resume_skip_first(self, widget):
         """ Resume killed process, skipping first package """
-        command = self.get_command()
-        command += " --resume --skipfirst"
-        self.queue_model.set_value(self.process_iter, self.queue_model.column['command'], command)
+        if self.killed_id:
+            self.append_to_command(" --resume --skipfirst")
         self.start(False)
 
     def set_btn_menus( self ):
@@ -807,12 +551,5 @@ class TerminalQueue:
     def resume_dialog(self, message):
         """ Handle response when user tries to re-add killed process to queue """
         window = self.wtree.get_object("process_window")
-        _dialog = Gtk.MessageDialog(window, Gtk.DialogFlags.MODAL,
-                                    Gtk.MessageType.QUESTION,
-                                    Gtk.ButtonsType.CANCEL, message)
-        _dialog.add_button("Execute", Gtk.ResponseType.ACCEPT)
-        _dialog.add_button("Resume", Gtk.ResponseType.YES)
-        result = _dialog.run()
-        _dialog.destroy()
-        return result
-
+        return message_dialog(window, Gtk.MessageType.QUESTION, Gtk.ButtonsType.CANCEL, message,
+                              [(_("Execute"), Gtk.ResponseType.ACCEPT), (_("Resume"), Gtk.ResponseType.YES)])

@@ -21,20 +21,15 @@
     Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 """
 
-import datetime
+import re
+from xml.sax import SAXException, make_parser
+from xml.sax.handler import ContentHandler, all_features
 
-id = datetime.datetime.now().microsecond
-print("METADATA: id initialized to ", id)
-
-from gettext import gettext as _
-from os.path import exists
-from re import compile, sub
-from xml.sax import make_parser
-from xml.sax.handler import *
+from porthole.utils import debug
 
 # precompile regexps
-re1 = compile(r"^\s+|\s+$")
-re2 = compile(r"\s+")
+re1 = re.compile(r"^\s+|\s+$")
+re2 = re.compile(r"\s+")
 
 #Define constants for the two states we care about
 ALLOW_CONTENT = 1
@@ -47,7 +42,6 @@ def normalize_whitespace(text):
     """Remove space at beginning and end
     of string and replace all other whitespace with a single space."""
     return re1.sub("", re2.sub(" ", text))
-    #return sub("^\s+|\s+$", "", sub("\s+", " ", text))
 
 class Metadata:
     """Represents the information in the metadata file."""
@@ -73,16 +67,13 @@ class MetadataHandler(ContentHandler):
     def startElement(self, name, attrs):
         # Check if there is any language attribute
         lang = attrs.get('lang')
-        #dprint("METADATA: lang = %s" %lang)
         if lang:
             # Set the state as appropriate
             if lang[:2] == self.target_lang:
-                #dprint("METADATA: target_lang found!")
                 self._state = ALLOW_CONTENT
             else:
                 self._state = SUPPRESS_CONTENT
         else:
-            #dprint("METADATA: no lang attribute")
             self._state = ALLOW_CONTENT
         # Always update the stack with the current state
         # Even if it has not changed
@@ -90,8 +81,6 @@ class MetadataHandler(ContentHandler):
         # Only add the event if the state warrants it
         if self._state == ALLOW_CONTENT:
             self.path.append(name)
-            #dprint("METADATA: "name = %s" %name)
-            #self.texts.append([''])
             if name == "maintainer":
                 self.result.maintainers.append({})
         # Todo: handle "restrict" attributes
@@ -99,27 +88,20 @@ class MetadataHandler(ContentHandler):
     def characters(self, content):
         # Only save the content if the state warrants it
         if self._state == ALLOW_CONTENT and content:
-            #dprint("METADATA: content = %s" %content)
             self.texts = self.texts + [content]
-            #dprint("METADATA: self.texts = ")
-            #dprint( self.texts)
-        #else:
-            #dprint("METADATA: SUPPRESS_CONTENT")
 
     def endElement(self, name):
-        #dprint("METADATA: end element")
-        self._state = self._state_stack.pop()
+        state = self._state_stack.pop()
+        # continue with the state of the parent
+        self._state = self._state_stack[-1]
         #Only complete the event if the state warrants it
-        if self._state == ALLOW_CONTENT:
-            #self._downstream.endElement(name)
+        if state == ALLOW_CONTENT:
             self.path.pop()
-            #text = normalize_whitespace("".join(self.texts.pop()))
+            if name in ("pkg", "cat"):
+                return  # part of the text of the parent
             text = normalize_whitespace("".join(self.texts))
             self.texts = []
-            #dprint("METADATA: end element name = %s" %name)
-            #dprint("METADATA: end element text = %s" %text)
             if name == "longdescription":
-                #dprint("METADATA: end element found longdescription")
                 self.result.longdescription = text
             elif name == "herd":
                 self.result.herds.append(text)
@@ -127,41 +109,19 @@ class MetadataHandler(ContentHandler):
                 self.result.maintainers[-1][name] = text
         return
 
-# init globals
-parser = make_parser()
-# no validation or any of that; it takes too much time
-for feature in all_features:
-    parser.setFeature(feature, False)
-
-# need to add a prefs.lang parameter instead of hardcoding
-handler = MetadataHandler(LANG)
-parser.setContentHandler(handler)
-
 def parse_metadata(filename):
-    """Read a portage metadata file and return a Metadata object."""
-    if not exists(filename):
-        raise Exception(_('Metadata file "%s" does not exist.') % filename)
-    parser.parse(filename)
+    """Read a portage metadata file and return a Metadata object,
+       or None if that is not possible."""
+    parser = make_parser()
+    # no validation or any of that; it takes too much time
+    for feature in all_features:
+        parser.setFeature(feature, False)
+    # need to add a prefs.lang parameter instead of hardcoding
+    handler = MetadataHandler(LANG)
+    parser.setContentHandler(handler)
+    try:
+        parser.parse(filename)
+    except (OSError, SAXException) as e:
+        debug.dprint("METADATA: parse_metadata(); %s: %s" % (filename, e))
+        return None
     return handler.result
-
-
-
-if __name__ == '__main__':
-    def main():
-        from sys import argv
-        metadata = parse_metadata(argv[1])
-        print("Long description:", metadata.longdescription)
-        print("Herds:", metadata.herds)
-        print("Maintainers:", metadata.maintainers)
-
-    import profile
-    import pstats
-    from sys import stdout
-    profile.run("main()", "stats.txt")
-
-    stats = pstats.Stats("stats.txt")
-    stats.strip_dirs()
-    #stats.sort_stats('cumulative')
-    stats.sort_stats('time')
-    #stats.sort_stats('calls')
-    stats.print_stats(0.1)

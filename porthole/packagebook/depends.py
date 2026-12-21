@@ -24,20 +24,16 @@
 
 import gi
 
+gi.require_version('GdkPixbuf', '2.0')
 gi.require_version('Gtk', '3.0')
-gi.require_version('Gdk', '3.0')
 from gettext import gettext as _
 
-gi.require_version('GdkPixbuf', '2.0')
-from gi.repository import GdkPixbuf, GLib, GObject, Gtk
+from gi.repository import GdkPixbuf, GObject, Gtk
 
-from porthole import backends
-from porthole.utils import debug
-
-portage_lib = backends.portage_lib
 from porthole import db
+from porthole.backends import portage_lib
 from porthole.backends.utilities import get_reduced_flags, slot_split, use_required_split
-from porthole.db.package import Package
+from porthole.utils import debug
 
 
 class DependAtom:
@@ -57,19 +53,15 @@ class DependAtom:
     def __repr__(self): # called by the "print" function
         """Returns a human-readable string representation of the DependAtom
         (used by the "print" statement)."""
-        #debug.dprint("DependAtom: __repr__(); "  + self.get_depname() + self.get_required_use())
         if self.type == 'DEP':
-            #debug.dprint("DependAtom: __repr__(); type = DEP, "  + self.get_depname() + self.get_required_use())
             return self.get_depname() + self.get_required_use()
         elif self.type == 'BLOCKER':
-            #debug.dprint("DependAtom: __repr__(); type = BLOCKER, "  + self.get_depname() + self.get_required_use())
             return '!' + self.get_depname() + self.get_required_use()
         elif self.type == 'OPTION': prefix = '||'
         elif self.type == 'GROUP': prefix = ''
         elif self.type == 'USING': prefix = self.useflag + '?'
         elif self.type == 'NOTUSING': prefix = '!' + self.useflag + '?'
         elif self.type == 'REVISIONABLE':
-            #debug.dprint("DependAtom: __repr__(); type = REVISIONABLE, "  + self.get_depname() + self.get_required_use())
             return '~' + self.get_depname() + self.get_required_use()
         else: return ''
         if self.children:
@@ -91,20 +83,27 @@ class DependAtom:
             return False
         else: return True
 
+    __hash__ = None
+
+    def get_dep(self):
+        """Returns the dependency as portage needs it, without the '!' of blockers"""
+        prefix = '~' if self.type == 'REVISIONABLE' else ''
+        return prefix + self.get_depname() + self.get_required_use()
+
     def is_satisfied(self, use_flags):
         """Currently returns an object of variable type, indicating whether
         this dependency is satisfied.
         Returns -1 if being satisfied is irrelevant (e.g. use flag for a
         "USING" DependAtom is not set). Otherwise, the return value can be
         evaluated as True if the dep is satisfied, False if unsatisfied."""
-        if self.type == 'DEP': return portage_lib.get_installed(self.get_depname() + self.get_required_use())
-        elif self.type == 'BLOCKER': return not portage_lib.get_installed(self.get_depname() + self.get_required_use())
+        if self.type in ('DEP', 'REVISIONABLE'): # nonempty if is satisfied
+            return portage_lib.get_installed_dep(self.get_dep(), use_flags)
+        elif self.type == 'BLOCKER':
+            return not portage_lib.get_installed_dep(self.get_dep(), use_flags)
         elif self.type == 'OPTION': # nonempty if any child is satisfied
-            satisfied = []
-            for child in self.children:
-                a = child.is_satisfied(use_flags)
-                if a: satisfied.append(a)
-            return satisfied
+            results = [child.is_satisfied(use_flags) for child in self.children]
+            relevant = [a for a in results if a != -1]
+            return [a for a in relevant if a] if relevant else -1
         elif self.type == 'GROUP': # 0 if not satisfied, 1 if satisfied
             satisfied = 1
             for child in self.children:
@@ -124,9 +123,6 @@ class DependAtom:
                     if not child.is_satisfied(use_flags): satisfied = 0
             else: satisfied = -1
             return satisfied
-        elif self.type == 'REVISIONABLE': # nonempty if is satisfied
-            return portage_lib.get_installed('~' + self.get_depname() + self.get_required_use())
-
     def get_depname(self):
         if self.slot == '':
             return self.name
@@ -135,10 +131,8 @@ class DependAtom:
 
     def get_required_use(self):
         if self.required_use == '':
-            #debug.dprint("DependAtom: get_required_use(); no use")
             return ''
         else:
-            #debug.dprint("DependAtom: get_required_use(); required_use = " + self.required_use)
             return "[" + self.required_use +"]"
 
 class DependsTree(Gtk.TreeStore):
@@ -153,7 +147,8 @@ class DependsTree(Gtk.TreeStore):
                                 GObject.TYPE_STRING,        # installed version
                                 GObject.TYPE_STRING,        # latest recommended version
                                 GObject.TYPE_STRING,       # keyword
-                                GObject.TYPE_STRING)        # use flags required to be enabled
+                                GObject.TYPE_STRING,        # use flags required to be enabled
+                                GObject.TYPE_PYOBJECT)   # (package, ebuild, depth) of dependencies to load
         self.column = {
             "depend" : 0,
             "icon" : 1,
@@ -163,53 +158,20 @@ class DependsTree(Gtk.TreeStore):
             "installed" : 5,
             "latest" : 6,
             "keyword":7,
-            "required_use":8
+            "required_use":8,
+            "pending":9
         }
         self.dep_depth = 0
         self.parent_use_flags = {}
 
-    def parse_depends_list(self, depends_list, parent = None):
-        """Read through the depends list and order it nicely
-           Returns a list of (parent, dep, satisfied) for each dep"""
-        new_list = []
-        use_list = []
-        ops = ""
-        using_list=False
-        for dep in depends_list:
-            #debug.dprint(dep)
-            if dep[-1] == "?":
-                if dep[0] != "!":
-                    parent = _("Using ") + dep[:-1]
-                    using_list=True
-                else:
-                    parent = _("Not Using ") + dep[1:-1]
-            else:
-                if dep not in ["(", ")", ":", "||"]:
-                    satisfied = portage_lib.get_installed(dep)
-                    if using_list:
-                        if [parent,dep,satisfied] not in use_list:
-                            use_list.append([parent, dep, satisfied])
-                    else:
-                        if [parent,dep,satisfied] not in new_list:
-                            new_list.append([parent, dep, satisfied])
-                if dep == ")":
-                    using_list = False
-                    parent = None
-        return new_list + use_list
-
-
     def add_atomized_depends_to_tree(self, atomized_depends_list, depends_view,
                                      parent_iter=None, add_satisfied=1, ebuild = None, is_new_child = False):
         """Add atomized dependencies to the tree"""
-        #debug.dprint(" * DependsTree: add_atomized_depends_list(): new depth level = " + str(self.dep_depth))
         if ebuild and is_new_child:
             self.parent_use_flags[self.dep_depth] = get_reduced_flags(ebuild)
-            #debug.dprint(" * DependsTree: add_atomized_depends_list(): parent_use_flags = reduced: " + str(self.parent_use_flags[self.dep_depth]))
         elif is_new_child:
             self.parent_use_flags[self.dep_depth] = portage_lib.settings.SystemUseFlags
-            #debug.dprint(" * DependsTree: add_atomized_depends_list(): parent_use_flags = system only")
         for atom in atomized_depends_list:
-            dep_atomized_list = []
             satisfied = atom.is_satisfied(self.parent_use_flags[self.dep_depth])
             if satisfied:
                 icon = "gtk-yes"
@@ -219,7 +181,6 @@ class DependsTree(Gtk.TreeStore):
                 add_kids = 1
 
             if add_satisfied or not satisfied: # then add deps to treeview
-                #debug.dprint("DependsTree: atom '%s', type '%s', satisfied '%s'" % (atom.get_depname(), atom.type, satisfied))
                 iter = self.insert_before(parent_iter, None)
                 if atom.type == 'USING':
                     text = _("Using %s") % atom.useflag
@@ -252,28 +213,25 @@ class DependsTree(Gtk.TreeStore):
                         add_kids = 1
 
                 if icon:
-                    self.set_value(iter, self.column["icon"], depends_view.render_icon(icon,
-                                      size = Gtk.IconSize.MENU, detail = None))
+                    self.set_value(iter, self.column["icon"], depends_view.render_icon_pixbuf(icon,
+                                      Gtk.IconSize.MENU))
                 self.set_value(iter, self.column["depend"], text)
                 self.set_value(iter, self.column["satisfied"], bool(satisfied))
                 self.set_value(iter, self.column["required_use"], atom.get_required_use())
                 if atom.type in ['DEP', 'BLOCKER', 'REVISIONABLE']:
                     depname = portage_lib.get_full_name(atom.name)
                     if not depname:
-                        debug.dprint(" * DependsTree: add_atomized_depends_list(): No depname found for '%s'" % atom.name or atom.useflag)
+                        debug.dprint(" * DependsTree: add_atomized_depends_list(): No depname found for '%s'" % atom.name)
                         continue
-                    #pack = Package(depname)
                     pack = db.db.get_package(depname)
                     self.set_value(iter, self.column["package"], pack)
-                #debug.dprint("DependsTree: add_atomized_depends_list(): add_kids = " \
-                #                            +str(add_kids) + " add_satisfied = " + str(add_satisfied))
                 # add kids if we should
                 if add_kids < 0 and add_satisfied != -1:
                     self.add_atomized_depends_to_tree(atom.children, depends_view, iter, add_kids)
-                elif add_kids  > 0 and not satisfied and self.dep_depth <= 4:
+                elif (atom.type in ["DEP", "REVISIONABLE"] and pack and add_kids > 0
+                        and not satisfied and self.dep_depth <= 4):
                     # be carefull of depth
-                    best,keyworded,masked  = portage_lib.get_dep_ebuild(atom.__repr__())
-                    #debug.dprint("DependsTree: add_atomized_depends_list(): results = " + ', '.join([best,keyworded,masked]))
+                    best,keyworded,masked  = portage_lib.get_dep_ebuild(atom.get_dep())
                     # get the least unstable dep_ebuild that satisfies the dep
                     if best != '':
                         dep_ebuild = best
@@ -281,26 +239,32 @@ class DependsTree(Gtk.TreeStore):
                         dep_ebuild = keyworded
                     else:
                         dep_ebuild = masked
-                    if dep_ebuild:
-                        dep_deps = get_depends(pack, dep_ebuild)
-                        dep_atomized_list = atomize_depends_list(dep_deps)
-                        if dep_atomized_list == None: dep_atomized_list = []
-                        #debug.dprint("DependsTree: add_atomized_depends_list(): DEP new atomized_list for: " \
-                        #                                + atom.get_depname() + ' = ' + str(dep_atomized_list) + ' ' + dep_ebuild)
-                        self.dep_depth += 1
-                        self.add_atomized_depends_to_tree(dep_atomized_list, depends_view, iter, add_kids, ebuild = dep_ebuild, is_new_child = True )
-                        self.dep_depth -= 1
-                    #del best,keyworded,masked
+                    if dep_ebuild and get_depends(pack, dep_ebuild):
+                        # The number of rows would grow exponentially with the depth,
+                        # so load them when the user expands this one.
+                        self.set_value(iter, self.column["pending"], (pack, dep_ebuild, self.dep_depth + 1))
+                        self.insert_before(iter, None) # to get an expander
+
+    def load_children(self, depends_view, iter):
+        """Add the dependencies of a row that is expanded for the first time,
+           returns True if there were any to load"""
+        pending = self.get_value(iter, self.column["pending"])
+        if not pending:
+            return False
+        self.set_value(iter, self.column["pending"], None)
+        placeholder = self.iter_children(iter)
+        package, ebuild, self.dep_depth = pending
+        self.add_atomized_depends_to_tree(atomize_depends_list(get_depends(package, ebuild)) or [], depends_view,
+                                          iter, ebuild = ebuild, is_new_child = True)
+        self.dep_depth = 0
+        self.remove(placeholder)
+        return True
 
     def fill_depends_tree(self, treeview, package, ebuild):
         """Fill the dependencies tree for a given ebuild"""
-        #debug.dprint("DependsTree: Updating deps tree for " + package.name)
-        #ebuild = package.get_default_ebuild()
-        ##depends = portage_lib.get_property(ebuild, "DEPEND").split()
         depends = get_depends(package, ebuild)
         self.clear()
         if depends:
-            #debug.dprint("DependsTree: depends = %s" % depends)
             # remove !bootstrap? entries:
             x = 0
             while x < len(depends):
@@ -313,11 +277,7 @@ class DependsTree(Gtk.TreeStore):
                         if depends[x] == ")": level -= 1
                         depends.pop(x)
                 else: x += 1
-            #debug.dprint("DependsTree: reduced depends = " + str(depends))
-            self.depends_list = []
-            #self.add_depends_to_tree(depends, treeview)
             atomized_depends = atomize_depends_list(depends)
-            #debug.dprint(atomized_depends)
             self.add_atomized_depends_to_tree(atomized_depends, treeview, ebuild = ebuild, is_new_child = True)
         else:
             parent_iter = self.insert_before(None, None)
@@ -336,17 +296,14 @@ def atomize_depends_list(depends_list, parent = None):
     temp_atom = None
     while depends_list:
         item = depends_list[0]
-        #debug.dprint("DependsTree: atomize_depends_list();321 start of while loop, item = " + str(item) + ", parent = " +str(parent))
         if item.startswith("||"):
             temp_atom = DependAtom(parent)
             temp_atom.type = 'OPTION'
             if item != "||":
                 depends_list[0] = item[2:]
-                #debug.dprint("DependsTree: atomize_depends_list();327 item != ||, item[2:] = " + str(item[2:]) + ", parent = " +str(parent))
             else:
                 depends_list.pop(0)
             item = depends_list[0]
-            #debug.dprint("DependsTree: atomize_depends_list();331 new item = " + str(item) + ", parent = " +str(parent))
         elif item.endswith("?"):
             temp_atom = DependAtom(parent)
             if item.startswith("!"):
@@ -358,35 +315,24 @@ def atomize_depends_list(depends_list, parent = None):
             depends_list.pop(0)
             item = depends_list[0]
         if item.startswith("("):
-            #debug.dprint("DependsTree: atomize_depends_list();343 item.startswith '(', item = " + item + ", parent = " +str(parent) \
-            #                                + ", temp_atom = " +str(temp_atom))
             if temp_atom is None: # two '(' in a row. Need to create temp_atom
-                #debug.dprint("DependsTree: atomize_depends_list();346 item.startswith '(', new temp_atom for parent: " +str(parent))
                 temp_atom = DependAtom(parent)
                 temp_atom.type = 'GROUP'
             if item != "(":
                 depends_list[0] = item[1:]
-                #debug.dprint("DependsTree: atomize_depends_list();351 item != '(': new depends_list[0]= " +str(depends_list[0]))
             else:
-                #debug.dprint("DependsTree: atomize_depends_list();353 next recursion level, depends_list: "+str(depends_list))
-                #debug.dprint("DependsTree: atomize_depends_list();354 next recursion level, temp_atom: "+str(temp_atom))
                 group, depends_list = split_group(depends_list)
                 temp_atom.children = atomize_depends_list(group, temp_atom)
                 if not [a for a in atomized_list if temp_atom == a]:
                 # i.e. if temp_atom is not any atom in atomized_list.
                 # This is checked by calling DependAtom.__eq__().
-                    #debug.dprint("DependsTree: atomize_depends_list();360 ')'-1, atomized_list.append(temp_atom) = " + str(temp_atom) + ", parent = " +str(parent))
                     atomized_list.append(temp_atom)
                 temp_atom = None
                 continue
-                #debug.dprint("DependsTree: atomize_depends_list();364 item = '(': new depends_list[0]= " +str(depends_list[0]))
-            #debug.dprint("DependsTree: atomize_depends_list();365 next recursion level, depends_list: "+str(depends_list))
-            #debug.dprint("DependsTree: atomize_depends_list();366 next recursion level, temp_atom: "+str(temp_atom))
             temp_atom.children = atomize_depends_list(depends_list, temp_atom)
             if not [a for a in atomized_list if temp_atom == a]:
             # i.e. if temp_atom is not any atom in atomized_list.
             # This is checked by calling DependAtom.__eq__().
-                #debug.dprint("DependsTree: atomize_depends_list();371 ')'-1, atomized_list.append(temp_atom) = " + str(temp_atom) + ", parent = " +str(parent))
                 atomized_list.append(temp_atom)
             temp_atom = None
             continue
@@ -395,45 +341,36 @@ def atomize_depends_list(depends_list, parent = None):
                 depends_list[0] = item[1:]
             else:
                 depends_list.pop(0)
-                #debug.dprint("DependsTree: atomize_depends_list();380 finished recursion level, returning atomized list")
             return atomized_list
         else: # hopefully a nicely formatted dependency
-            if [a for a in ['(', '|', ')'] if a in item]:  # , '?']): remove '?' from the list due to required USE flags that may have it.
+            if [a for a in ['(', '|', ')'] if a in item.split('[')[0]]: # these can be in the use flags, e.g. [doc(-)?]
                 debug.dprint(" *** DEPENDS: atomize_depends_list: ILLEGAL ITEM!!! " + \
                     "Please report this to the authorities. (item = %s)" % item)
             temp_atom = DependAtom(parent)
             if item.startswith("!"):
-                #debug.dprint("DependsTree: atomize_depends_list();388 found a BLOCKER dep: " + item)
                 temp_atom.type = "BLOCKER"
-                item = item[1:]
+                item = item.lstrip("!")
             elif item.startswith('~'):
-                #debug.dprint("DependsTree: atomize_depends_list();392 found a REVISIONABLE dep: " + item)
                 temp_atom.type = "REVISIONABLE"
                 item = item[1:]
             else:
-                #debug.dprint("DependsTree: atomize_depends_list();396 found a DEP dep: " + item)
                 temp_atom.type = "DEP"
             nu = use_required_split(item)
             ns = slot_split(nu[0])
-            #debug.dprint("DependsTree: atomize_depends_list();400 REQUIRED USE flags for dep: " + str(nu))
             temp_atom.name = ns[0]
             temp_atom.slot = ns[1]
             temp_atom.required_use = nu[1]
             if not [a for a in atomized_list if temp_atom == a]:
             # i.e. if temp_atom is not any atom in atomized_list.
             # This is checked by calling DependsAtom.__eq__().
-                #debug.dprint("DependsTree: atomize_depends_list();407 ')'-2, atomized_list.append(temp_atom) = " + str(temp_atom) + ", parent = " +str(parent))
                 atomized_list.append(temp_atom)
             temp_atom = None
             depends_list.pop(0)
-    #debug.dprint("DependsTree: atomize_depends_list();411 finished recursion level, returning atomized list")
     return atomized_list
 
 def split_group(dep_list):
     """separate out the ( ) grouped dependencies"""
-    #debug.dprint("DependsTree: split_group(); starting")
     group = []
-    remainder = []
     if dep_list[0] != '(':
         debug.dprint("DependsTree: split_group();dep_list passed does not start with a '(', returning")
         return group, dep_list
@@ -441,26 +378,21 @@ def split_group(dep_list):
     nest_level = 0
     while dep_list:
         x = dep_list[0]
-        #debug.dprint("DependsTree: split_group(); x = " + x)
         if x in '(':
                 nest_level += 1
-                #debug.dprint("DependsTree: split_group(); nest_level = " + str(nest_level))
         elif x in ')':
             if nest_level == 0:
                 dep_list.pop(0)
                 break
             else:
                 nest_level -= 1
-                #debug.dprint("DependsTree: split_group(); nest_level = " + str(nest_level))
         group.append(x)
         dep_list.pop(0)
-    #debug.dprint("DependsTree: split_group(); dep_list parsed, group = " + str(group))
-    #debug.dprint("DependsTree: split_group(); dep_list parsed, remainder = " + str(dep_list))
     return group, dep_list
 
 def get_depends(package, ebuild):
-    if package == None or ebuild == None:
-        return ''
-    return (package.get_properties(ebuild).depend.split() +
-                   package.get_properties(ebuild).rdepend.split() +
-                   package.get_properties(ebuild).pdepend.split())
+    """returns a list of all the parts of the ebuild's dependencies"""
+    if package == None or not ebuild:
+        return []
+    props = package.get_properties(ebuild)
+    return ' '.join([props.bdepend, props.depend, props.rdepend, props.idepend, props.pdepend]).split()

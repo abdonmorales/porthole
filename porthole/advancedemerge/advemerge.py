@@ -26,24 +26,19 @@
 import gi
 
 gi.require_version('Gtk', '3.0')
-import datetime
+from gettext import gettext as _
 
 from gi.repository import Gtk
 
-id = datetime.datetime.now().microsecond
-print("ADVEMERGE: id initialized to ", id)
-
-from gettext import gettext as _
-
-from porthole import backends, config
-from porthole.utils import debug, utils
-
-portage_lib = backends.portage_lib
-from porthole import db
+from porthole import backends, config, db
 from porthole.backends.utilities import abs_flag, abs_list, get_reduced_flags
 from porthole.backends.version_sort import ver_sort
-from porthole.loaders.loaders import load_web_page
+from porthole.loaders.loaders import load_help_page
+from porthole.utils import debug, utils
 from porthole.utils.dispatcher import Dispatcher
+from porthole.utils.glade import load_glade
+
+portage_lib = backends.portage_lib
 
 
 class AdvancedEmergeDialog:
@@ -56,25 +51,17 @@ class AdvancedEmergeDialog:
         self.setup_command = setup_command
         self.re_init_portage = re_init_portage
         self.arch = portage_lib.get_arch()
-        self.system_use_flags = portage_lib.settings.SystemUseFlags
         self.emerge_unmerge = "emerge"
         self.is_root = utils.is_root()
-        self.package_use_flags = db.userconfigs.get_user_config('USE', package.full_name)
         self.current_verInfo = None
 
         # Parse glade file
-        self.gladefile = config.Prefs.DATA_PATH + "glade/advemerge.glade"
-        self.wtree = Gtk.Builder()
-
-        self.wtree.set_translation_domain(config.Prefs.APP)
-
-        self.wtree.add_objects_from_file(self.gladefile, ["adv_emerge_dialog"])
+        self.wtree = load_glade("advemerge.glade", "adv_emerge_dialog")
 
         # register callbacks
         callbacks = {"on_ok_clicked" : self.ok_clicked,
                      "on_help_clicked" : self.help_clicked,
                      "on_cancel_clicked" : self.cancel_clicked,
-                     #"on_cbAsk_clicked": self.Ask_clicked,
                      "on_cbOnlyDeps_clicked" : (self.set_one_of, 'cbOnlyDeps', 'cbNoDeps'),
                      "on_cbNoDeps_clicked" : (self.set_one_of, 'cbNoDeps', 'cbOnlyDeps'),
                      "on_cbQuiet_clicked" : (self.set_one_of, 'cbQuiet', 'cbVerbose'),
@@ -115,7 +102,7 @@ class AdvancedEmergeDialog:
         self.btnPkgUse = self.wtree.get_object("btnPkgUse")
         self.btnPkgKeywords = self.wtree.get_object("btnPkgKeywords")
         if not self.is_root and not utils.can_gksu():
-            debug.dprint("ADVEMERGE: self.is_root = $s, utils.can_gksu = %s" %(self.is_root, utils.can_gksu))
+            debug.dprint("ADVEMERGE: self.is_root = %s, utils.can_gksu = %s" %(self.is_root, utils.can_gksu()))
             self.btnMakeConf.hide()
             self.btnPkgUse.hide()
             self.btnPkgKeywords.hide()
@@ -124,46 +111,16 @@ class AdvancedEmergeDialog:
         for checkbutton in self.wtree.get_object("table2").get_children():
             if isinstance(checkbutton, Gtk.CheckButton):
                 checkbutton.connect("toggled", self.on_toggled)
-            #else:
-            #    debug.dprint("ADVEMERGE: table2 has child not of type Gtk.CheckButton")
-            #    debug.dprint(checkbutton)
 
         if not config.Prefs.advemerge.showuseflags:
             self.use_flags_frame.hide()
         if not config.Prefs.advemerge.showkeywords:
             self.keywords_frame.hide()
 
-        # Make tool tips available
-        #self.tooltips = Gtk.Tooltips()
-
         # Build version combo list
         self.get_versions()
 
-        # Build a formatted combo list from the versioninfo list
-        self.comboList = Gtk.ListStore(str)
-        index = 0
-        for x in range(len(self.verList)):
-            ver = self.verList[x]
-            info = ver["number"]
-            slot = ver["slot"]
-            if slot != '0':
-                info += ''.join(['   [', _('Slot:%s') % slot, ']'])
-            if not ver["available"]:
-                info += _('   {unavailable}')
-            elif not ver["stable"]:
-                info += _('   (unstable)')
-            if ver["hard_masked"]:
-                info += _('   [MASKED]')
-            if ver["best"]:
-                if ver["best_downgrades"]:
-                    info += _('   (recommended) (downgrade)')
-                else:
-                    info += _('   (recommended)')
-                index = x
-            if ver["installed"]:
-                info += _('   [installed]')
-
-            self.comboList.append([info])
+        index = self.build_version_list()
 
         # Build version combobox
         self.combobox = self.wtree.get_object("cmbVersion")
@@ -189,10 +146,6 @@ class AdvancedEmergeDialog:
             self.wtree.get_object("cbPretend").set_active(True)
         if config.Prefs.emerge.verbose:
             self.wtree.get_object("cbVerbose").set_active(True)
-        ## this now just references --update, which is probably not the desired behaviour.
-        ## perhaps the current version should be indicated somewhere in the dialog
-        #if config.Prefs.emerge.upgradeonly:
-        #    self.wtree.get_object("cbUpgradeOnly").set_active(True)
         if config.Prefs.emerge.fetch:
             self.wtree.get_object("cbFetchOnly").set_active(True)
         if config.Prefs.emerge.nospinner:
@@ -222,20 +175,18 @@ class AdvancedEmergeDialog:
 
     def help_clicked(self, widget):
         """ Display help file with web browser """
-        load_web_page('file://' + config.Prefs.DATA_PATH + 'help/advemerge.html', config.Prefs)
+        load_help_page('advemerge.html')
 
     def version_changed(self, widget):
         """ Version has changed, update the dialog window """
         debug.dprint("ADVEMERGE: changing version")
-        iter = self.combobox.get_active_iter()
-        model = self.combobox.get_model()
-        sel_ver = model.get_value(iter, 0)
-        if len(sel_ver) > 2:
-            verInfo = self.current_verInfo = self.get_verInfo(sel_ver)
-            # Reset use flags
-            self.build_use_flag_widget(verInfo["use_flags"], verInfo["name"])
-            # Reset keywords
-            self.build_keywords_widget(verInfo["keywords"])
+        verInfo = self.current_verInfo = self.get_verInfo()
+        if verInfo is None:  # the list is being rebuilt
+            return
+        # Reset use flags
+        self.build_use_flag_widget(verInfo["use_flags"], verInfo["name"])
+        # Reset keywords
+        self.build_keywords_widget(verInfo["keywords"])
         self.display_emerge_command()
 
     def emerge_changed(self, widget):
@@ -274,8 +225,8 @@ class AdvancedEmergeDialog:
                 removelist.append(item[1:])
             else:
                 removelist.append('-' + item)
-        okay = db.userconfigs.set_user_config('USE', name=self.package.full_name, add=addlist,
-                                                                remove=removelist, callback=self.reload, parent_window = self.window )
+        db.userconfigs.set_user_config('USE', name=self.package.full_name, add=addlist, remove=removelist,
+                                       callback=self.reload, parent_window=self.window)
         self.version_changed(button_widget)
 
     def on_make_conf_commit(self, button_widget):
@@ -291,8 +242,8 @@ class AdvancedEmergeDialog:
                 removelist.append('-' + item)
         # set_user_config must be performed after set_make_conf has finished or we get problems.
         # we need to set package.use in case the flag was set there originally!
-        package_use_callback = Dispatcher( db.userconfigs.set_user_config,\
-                'USE', self.package.full_name, '', '', removelist, self.reload )
+        package_use_callback = Dispatcher(db.userconfigs.set_user_config,
+                'USE', self.package.full_name, '', '', removelist, self.reload)
         portage_lib.set_make_conf('USE', add=addlist, remove=removelist, callback=package_use_callback )
         self.version_changed(button_widget)
 
@@ -307,7 +258,8 @@ class AdvancedEmergeDialog:
             removelist = ["-" + keyword]
         verInfo = self.current_verInfo
         ebuild = verInfo["name"]
-        okay = db.userconfigs.set_user_config('package.keywords', ebuild=ebuild, add=addlist, remove=removelist, callback=self.reload)
+        db.userconfigs.set_user_config('KEYWORDS', ebuild="=" + ebuild, add=addlist, remove=removelist,
+                                       callback=self.reload, parent_window=self.window)
 
     #------------------------------------------
     # Support function definitions start here
@@ -315,32 +267,28 @@ class AdvancedEmergeDialog:
 
     def reload(self):
         """ Reload package info """
-        # This is the callback for changes to portage config files, so we need to reload portage
-        ## now done elsewhere
-        ##self.re_init_portage()
-
-        # Also delete properties for the current ebuild so they are refreshed
-        verInfo = self.current_verInfo
-        ebuild = verInfo["name"]
-        #~ if ebuild in self.package.properties:
-            #~ # Remove properties object so everything's recalculated
-            #~ del self.package.properties[ebuild]
-        # Remove properties object so everything's recalculated
-        self.package.properties.pop(ebuild, None)
-        self.system_use_flags = portage_lib.settings.SystemUseFlags
-        self.package_use_flags = db.userconfigs.get_user_config('USE', self.package.full_name)
-        #debug.dprint(self.package_use_flags)
-
-        self.current_verInfo = None
-        self.get_versions()
+        # This is the callback for changes to portage config files, portage has been reloaded
+        if not self.window.get_visible():  # the dialog was closed in the meantime
+            return
+        # Remove everything that depends on the config files so it is recalculated
+        self.package.update_info()
 
         oldindex = self.combobox.get_active()
 
         # Rebuild version liststore
+        self.get_versions()
+        self.build_version_list()
+        self.combobox.set_model(self.comboList)
+        self.combobox.set_active(oldindex)
+
+        self.display_emerge_command()
+
+    def build_version_list(self):
+        """ Build a formatted combo list from the versioninfo list,
+            returns the index of the recommended version """
         self.comboList = Gtk.ListStore(str)
         index = 0
-        for x in range(len(self.verList)):
-            ver = self.verList[x]
+        for x, ver in enumerate(self.verList):
             info = ver["number"]
             slot = ver["slot"]
             if slot != '0':
@@ -361,11 +309,7 @@ class AdvancedEmergeDialog:
                 info += _('   [installed]')
 
             self.comboList.append([info])
-
-        self.combobox.set_model(self.comboList)
-        self.combobox.set_active(oldindex)
-
-        self.display_emerge_command()
+        return index
 
     def get_versions(self):
         """ Build a dictionary of all versions for this package
@@ -409,7 +353,7 @@ class AdvancedEmergeDialog:
             info["number"] = portage_lib.get_version(ebuild)
             if ebuild == self.package.get_best_ebuild():
                 info["best"] = True
-                info["best_downgrades"] = ebuild not in portage_lib.best(installed + [ebuild])
+                info["best_downgrades"] = ebuild != portage_lib.best(installed + [ebuild])
             else:
                 info["best"] = info["best_downgrades"] = False
             info["installed"] = ebuild in installed
@@ -421,18 +365,12 @@ class AdvancedEmergeDialog:
             info["available"] = ebuild in portage_versions
             self.verList.append(info)
 
-    def get_verInfo(self, version):
-        # Find selected version
-        sel_ver = version.split(' ')[0]
-        for x in range(len(self.verList)):
-            ver = self.verList[x]
-            if sel_ver == ver["number"]:
-               verInfo = ver
-               break
-        if not verInfo:
-            debug.dprint("ADVEMERGE: get_verInfo(); freaking out! what's \"verInfo\"?")
-            verInfo = "?"
-        return verInfo
+    def get_verInfo(self):
+        """ return the info of the selected version, None if none is selected """
+        index = self.combobox.get_active()
+        if 0 <= index < len(self.verList):
+            return self.verList[index]
+        return None
 
     def get_keyword(self):
         """ Get keyword selected by user """
@@ -448,18 +386,14 @@ class AdvancedEmergeDialog:
                         # so: re-mask it (for use with package.keywords button)
                         return "-~" + self.arch
                     keyword = ''
-                if verInfo["stable"] and keyword in portage_lib.settings.settings["ACCEPT_KEYWORDS"]: return ''
+                if verInfo["stable"] and keyword in portage_lib.settings.settings["ACCEPT_KEYWORDS"].split():
+                    return ''
                 return keyword.strip()
         return ''
 
-    def get_use_flags(self, ebuild=None):
+    def get_use_flags(self):
         """ Get use flags selected by user """
-        if not ebuild:
-            iter = self.combobox.get_active_iter()
-            model = self.combobox.get_model()
-            sel_ver = model.get_value(iter, 0)
-            verInfo = self.get_verInfo(sel_ver)
-            ebuild = verInfo["name"]
+        ebuild = self.current_verInfo["name"]
         flaglist = []
         ebuild_use_flags = get_reduced_flags(ebuild)
         for child in self.ufList:
@@ -516,21 +450,14 @@ class AdvancedEmergeDialog:
         for Name, ShortOption, LongOption in List:
             if self.wtree.get_object(Name) and self.wtree.get_object(Name).get_active():
                 options += LongOption
-        #if config.Prefs.emerge.nospinner:
-        #    options += '--nospinner '
         return options
 
     def get_command(self):
-        # Get selected version from combo list
-        iter = self.combobox.get_active_iter()
-        model = self.combobox.get_model()
-        sel_ver = model.get_value(iter, 0)
-
-        # Get version info of selected version
-        verInfo = self.get_verInfo(sel_ver)
+        """ return the command string for the selected version and options """
+        verInfo = self.current_verInfo
 
         # Build use flag string
-        use_flags = self.get_use_flags(verInfo["name"])
+        use_flags = self.get_use_flags()
         if len(use_flags) > 0:
             use_flags = 'USE="' + use_flags + '" '
             self.btnPkgUse.set_sensitive(True)
@@ -547,21 +474,26 @@ class AdvancedEmergeDialog:
         else:
             self.btnPkgKeywords.set_sensitive(False)
 
+        settings = use_flags + accept_keyword
+
         # Build emerge or unmerge base command
         if (self.is_root or self.wtree.get_object("cbPretend").get_active()):
-            emerge_unmerge = ''
+            prefix = ''
         else:
-            emerge_unmerge = 'sudo -p "Password: " '
+            prefix = utils.root_prefix()
+            if settings:
+                # the environment is not passed on, set the variables afterwards
+                prefix += 'env '
 
         if self.emerge_unmerge == "emerge":
-            emerge_unmerge += "emerge "
+            emerge_unmerge = "emerge "
         else: # self.emerge_unmerge == "unmerge"
-            emerge_unmerge += "emerge --unmerge "
+            emerge_unmerge = "emerge --unmerge "
 
         # Send command to be processed
-        command = ''.join([ \
-            use_flags,
-            accept_keyword,
+        command = ''.join([
+            prefix,
+            settings,
             emerge_unmerge,
             self.get_options(),
             '=',
@@ -570,11 +502,8 @@ class AdvancedEmergeDialog:
         return command
 
     def display_emerge_command(self):
-        command = self.get_command()
-        end = self.command_buffer.get_end_iter()
-        start = self.command_buffer.get_start_iter()
-        self.command_buffer.delete(start, end)
-        self.command_buffer.insert(self.command_buffer.get_end_iter(), command)
+        if self.current_verInfo is not None:
+            self.command_buffer.set_text(self.get_command())
 
     def build_use_flag_widget(self, use_flags, ebuild):
         """ Create a table layout and populate it with 
@@ -583,11 +512,9 @@ class AdvancedEmergeDialog:
         """
         debug.dprint("ADVEMERGE: build_use_flag_widget()")
         UseFlagFrame = self.wtree.get_object("frameUseFlags")
-        button_make_conf = self.wtree.get_object("button_make_conf")
-        button_package_use = self.wtree.get_object("button_package_use")
         # If frame has any children, remove them
-        child = UseFlagFrame.child
-        if child != None:
+        child = UseFlagFrame.get_child()
+        if child is not None:
             UseFlagFrame.remove(child)
         # If no use flags, hide the frame
         if not use_flags:
@@ -631,20 +558,14 @@ class AdvancedEmergeDialog:
             myflag = abs_flag(flag)
             if myflag in ebuild_use_flags:
                 flag_active = True
-            button = Gtk.CheckButton(flag)
+            button = Gtk.CheckButton(label=flag)
             button.set_use_underline(False)
             button.set_active(flag_active)
             self.ufList.append([button, flag])
 
             # Add tooltip, attach button to table and show it off
-            # Use lower case flag, since that is how it is stored
-            # in the UseFlagDict.  In case flag doesn't exist
-            # we'll trap the error
-            button.set_has_tooltip(True)
-            try:
-                button.set_tooltip_text(portage_lib.settings.UseFlagDict[flag.lower()][2])
-            except KeyError:
-                button.set_tooltip_text(_('Unsupported use flag'))
+            button.set_tooltip_text(portage_lib.get_use_flag_description(myflag, self.package.full_name)
+                                    or _('Unsupported use flag'))
             table.attach(button, col, col+1, row, row+1)
             # connect to on_toggled so we can show changes
             button.connect("toggled", self.on_toggled)
@@ -666,8 +587,8 @@ class AdvancedEmergeDialog:
         KeywordsFrame = self.wtree.get_object("frameKeywords")
 
         # If frame has any children, remove them
-        child = KeywordsFrame.child
-        if child != None:
+        child = KeywordsFrame.get_child()
+        if child is not None:
             KeywordsFrame.remove(child)
 
         # Build table to hold radiobuttons
@@ -684,7 +605,7 @@ class AdvancedEmergeDialog:
         # checkboxes and attach to table
         col = 0
         row = 0
-        button = Gtk.RadioButton(group=None, label=_('None'))
+        button = Gtk.RadioButton(label=_('None'))
         self.kwList.append([button, None])
         rbGroup = button
         table.attach(button, col, col+1, row, row+1)
@@ -708,8 +629,7 @@ class AdvancedEmergeDialog:
                     # i.e. package has been keyword unmasked already
                     button.set_active(True)
             else:
-                #if (keyword == self.arch)
-                label = Gtk.Label(keyword)
+                label = Gtk.Label(label=keyword)
                 label.set_alignment(.05, .5)
                 label.set_use_underline(False)
                 table.attach(label, col, col+1, row, row+1)

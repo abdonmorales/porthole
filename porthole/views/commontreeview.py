@@ -21,10 +21,6 @@
     Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 '''
 
-#from gettext import gettext as _
-
-#from porthole.utils import debug
-
 import gi
 
 gi.require_version('Gtk', '3.0')

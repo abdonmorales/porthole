@@ -23,9 +23,8 @@
 '''
 
 import os
-import time
+from gettext import gettext as _
 
-#from porthole.sterminal import SimpleTerminal
 from porthole import backends
 from porthole.utils import debug
 
@@ -57,11 +56,11 @@ class DeprecatedReader(CommonReader):
         debug.dprint("READERS: DeprecatedReader; process id = %d *******************" %os.getpid())
         # find deprecated packages
         for cat, packages in self.installed_items:
-            #debug.dprint("READERS: DeprecatedReader; cat = " + str(cat))
             for name, package in list(packages.items()):
-                #debug.dprint("READERS: DeprecatedReader; name = " + str(name))
                 self.count += 1
-                if self.cancelled: self.done = True; return
+                if self.cancelled:
+                    self.done = True
+                    return
                 deprecated = package.deprecated
                 if deprecated:
                     debug.dprint("READERS: DeprecatedReader; found deprecated package: " + package.full_name)
@@ -71,8 +70,7 @@ class DeprecatedReader(CommonReader):
                     # check for deprecated ebuilds
                     ebuilds = package.get_installed()
                     for ebuild in ebuilds:
-                        overlay = portage_lib.get_overlay(ebuild)
-                        if isinstance(overlay, int): # catch obsolete
+                        if not portage_lib.get_overlay(ebuild): # catch obsolete
                             # add the ebuild to Ebuilds list
                             debug.dprint("READERS: DeprecatedReader; found deprecated ebuild: " + ebuild)
                             self.pkg_dict["Ebuilds"][package.full_name] = package

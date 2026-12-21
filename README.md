@@ -1,4 +1,4 @@
-# Porthole 0.7.0
+# Porthole 0.7.2
 
 [![CI](https://github.com/abdonmorales/porthole/actions/workflows/ci.yml/badge.svg)](https://github.com/abdonmorales/porthole/actions/workflows/ci.yml)
 
@@ -8,24 +8,24 @@ Porthole is released under the GPL v2, see [COPYING](COPYING).
 
 Porthole is partially based on an earlier program called gportage, which has been discontinued in favour of Porthole.
 
-## What's New in 0.7.0
+## What's New in 0.7.2
 
-- **Python 3 support** -- Migrated the entire codebase from Python 2 to Python 3.9+
-- **GTK 3 support** -- Migrated from PyGTK (GTK 2) to PyGObject (GTK 3) while preserving the original UI
-- **Modern packaging** -- Added `pyproject.toml` with setuptools backend
-- **CI/CD** -- Added GitHub Actions for linting, testing, and building
-- **Gentoo ebuild** -- Updated ebuild using EAPI 8 and `distutils-r1` eclass
-- **Linting** -- Added ruff configuration for code quality
-- **Test suite** -- Added pytest-based test infrastructure
+- **Works again** -- Porthole starts and runs with current versions of Portage, Python 3 and GTK 3
+- **Restored UI** -- The toolbar, menu icons, view list and window layouts look like the original again
+- **Security fixes** -- Safer handling of commands, passwords and the files in `/etc/portage`
+- **sudo, doas and pkexec** -- All of them can be used to emerge packages and to change the configuration
+- **Translations** -- These are compiled and installed
 
 For a full history of changes, see [NEWS](NEWS).
 
 ## Requirements
 
-- Python >= 3.9
+- Python >= 3.10
 - PyGObject (GTK 3 bindings)
 - GTK 3
 - Portage (Gentoo package manager)
+- gettext (only to build it, for the translations)
+- Optional: sudo, doas or pkexec to emerge packages as a normal user
 
 ### System Dependencies (Gentoo)
 
@@ -44,11 +44,11 @@ The recommended way to install Porthole on Gentoo is via the ebuild. Download th
 mkdir -p /var/db/repos/local/app-portage/porthole
 
 # Copy the ebuild
-cp porthole-0.7.0.ebuild /var/db/repos/local/app-portage/porthole/
+cp porthole-0.7.2.ebuild /var/db/repos/local/app-portage/porthole/
 
 # Generate manifest
 cd /var/db/repos/local/app-portage/porthole
-ebuild porthole-0.7.0.ebuild manifest
+ebuild porthole-0.7.2.ebuild manifest
 
 # Install
 emerge --ask app-portage/porthole
@@ -65,9 +65,9 @@ pip install .
 ### From Tarball
 
 ```bash
-tar xzf porthole-0.7.0.tar.gz
-cd porthole-0.7.0
-python setup.py install
+tar xzf porthole-0.7.2.tar.gz
+cd porthole-0.7.2
+pip install .
 ```
 
 ## Development
@@ -85,6 +85,8 @@ pip install -e ".[dev]"
 ```bash
 pytest tests/ -v
 ```
+
+The tests that need GTK, Portage or a display are skipped where these are missing. Run them on a Gentoo system to test everything, for example with [Xvfb](https://www.x.org/releases/current/doc/man/man1/Xvfb.1.xhtml).
 
 ### Linting
 
@@ -107,6 +109,8 @@ To run Porthole from the source tree without installing:
 ```bash
 python scripts/porthole --local
 ```
+
+Add `--debug ALL` to print debug messages.
 
 ## Bug Reports
 

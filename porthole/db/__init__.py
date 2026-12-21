@@ -22,14 +22,8 @@
     Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 '''
 
-from porthole.db.database import LOAD, NEW, SAVE, Database
-from porthole.db.dbreader import DatabaseReader
+from porthole.db.database import Database
 from porthole.db.user_configs import UserConfigs
-from porthole.utils.dispatcher import Dispatcher
 
-db = Database(LOAD)
-
-#print "DB: load user configs"
-userconfigs = UserConfigs(True)
-
-#print str(userconfigs.db)
+db = Database()
+userconfigs = UserConfigs()
