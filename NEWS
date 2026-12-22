@@ -16,8 +16,8 @@
 
     * Security: commands and configuration values are quoted, the helper that runs as root only
       changes portage's configuration files and replaces them atomically, the package
-      descriptions are cached as JSON instead of a pickle, and only web pages are passed to the
-      browser.
+      descriptions are cached as JSON instead of a pickle, and only web addresses and local files
+      are passed to the browser.
 
     * The terminal shows all output, detects password prompts reliably and no longer uses all of
       the CPU time while it waits.

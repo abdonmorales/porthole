@@ -15,6 +15,10 @@ authors = [
     {name = "Daniel G. Taylor"},
     {name = "Brian Dolbec", email = "dol-sen@users.sourceforge.net"},
     {name = "William F. Wheeler"},
+    {name = "Abdon Morales"},
+]
+maintainers = [
+    {name = "Abdon Morales"},
 ]
 keywords = ["gentoo", "portage", "package-manager", "gtk"]
 classifiers = [

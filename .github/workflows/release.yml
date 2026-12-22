@@ -50,19 +50,31 @@ jobs:
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE pkgmetadata SYSTEM "https://www.gentoo.org/dtd/metadata.dtd">
           <pkgmetadata>
-            <maintainer type="person">
-              <email>dol-sen@users.sourceforge.net</email>
-              <name>Brian Dolbec</name>
-            </maintainer>
+            <!-- maintainer-needed -->
             <longdescription>
               Porthole is a GTK+ frontend for Gentoo's Portage package management system.
             </longdescription>
             <upstream>
+              <maintainer status="active">
+                <name>Abdon Morales</name>
+              </maintainer>
+              <bugs-to>https://github.com/abdonmorales/porthole/issues</bugs-to>
               <remote-id type="github">abdonmorales/porthole</remote-id>
             </upstream>
           </pkgmetadata>
           EOF
           tar czf "dist/porthole-gentoo-overlay-${VERSION}.tar.gz" -C gentoo-overlay .
+          cp gentoo/porthole.ebuild "dist/porthole-${VERSION}.ebuild"
+
+      - name: Write the release notes and checksums
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          # the section of this version in NEWS, without its indentation
+          awk -v version="${VERSION}:" '$0 == version {found = 1; next} /^[0-9]/ {found = 0} found' NEWS |
+            sed 's/^    //' > release-notes.md
+          test -s release-notes.md
+          (cd dist && sha256sum -- * > SHA256SUMS)
+          mv release-notes.md dist/
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v7
@@ -111,7 +123,8 @@ jobs:
             sh -c "
               python -m pytest tests/ -v -ra &&
               python -m build &&
-              pip install dist/porthole-*.whl &&
+              pip install --break-system-packages dist/porthole-*.whl &&
+              cd / &&
               python -c 'from porthole.version import version; print(\"Porthole\", version)'
             "
 
@@ -134,6 +147,9 @@ jobs:
           files: |
             dist/porthole-*.tar.gz
             dist/porthole-*.whl
+            dist/porthole-*.ebuild
+            dist/SHA256SUMS
+          body_path: dist/release-notes.md
           generate_release_notes: true
           draft: false
           prerelease: false
