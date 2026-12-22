@@ -37,7 +37,7 @@ emerge --ask dev-python/pygobject x11-libs/gtk+:3
 
 ### From Gentoo Ebuild (Recommended)
 
-The recommended way to install Porthole on Gentoo is via the ebuild. Download the ebuild from the [Releases](https://github.com/abdonmorales/porthole/releases) page and place it in your local overlay:
+The recommended way to install Porthole on Gentoo is via the ebuild. Download `porthole-0.7.2.ebuild` from the [Releases](https://github.com/abdonmorales/porthole/releases) page and place it in your local overlay:
 
 ```bash
 # Create overlay directory structure
@@ -129,6 +129,12 @@ Please include the version of Porthole you experienced the bug in.
 - Fredrik Arnerup (inactive)
 - Daniel G. Taylor (retired)
 - William F. Wheeler (retired)
+
+### Contributors
+
+- Abdon Morales ([@abdonmorales](https://github.com/abdonmorales))
+
+See [AUTHORS](AUTHORS) for the full list.
 
 ## License
 

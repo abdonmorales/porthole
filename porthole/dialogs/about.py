@@ -31,7 +31,7 @@ from porthole.utils import debug
 from porthole.utils.glade import load_glade
 from porthole.version import copyright, version
 
-HOMEPAGE = "https://porthole.sourceforge.net"
+HOMEPAGE = "https://github.com/abdonmorales/porthole"
 
 class AboutDialog:
     """Class to hold about dialog and functionality."""
