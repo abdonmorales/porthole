@@ -37,37 +37,62 @@ emerge --ask dev-python/pygobject x11-libs/gtk+:3
 
 ### From Gentoo Ebuild (Recommended)
 
-The recommended way to install Porthole on Gentoo is via the ebuild. Download `porthole-0.7.2.ebuild` from the [Releases](https://github.com/abdonmorales/porthole/releases) page and place it in your local overlay:
+The recommended way to install Porthole on Gentoo is via the ebuild, in a local overlay. Run these commands as root.
+
+If you do not have a local overlay yet, create one:
 
 ```bash
-# Create overlay directory structure
+mkdir -p /var/db/repos/local/{metadata,profiles} /etc/portage/repos.conf
+echo "masters = gentoo" > /var/db/repos/local/metadata/layout.conf
+echo "local" > /var/db/repos/local/profiles/repo_name
+printf '[local]\nlocation = /var/db/repos/local\n' > /etc/portage/repos.conf/local.conf
+```
+
+Download `porthole-0.7.2.ebuild` from the [Releases](https://github.com/abdonmorales/porthole/releases) page and add it to the overlay:
+
+```bash
 mkdir -p /var/db/repos/local/app-portage/porthole
-
-# Copy the ebuild
 cp porthole-0.7.2.ebuild /var/db/repos/local/app-portage/porthole/
+ebuild /var/db/repos/local/app-portage/porthole/porthole-0.7.2.ebuild manifest
+```
 
-# Generate manifest
-cd /var/db/repos/local/app-portage/porthole
-ebuild porthole-0.7.2.ebuild manifest
+The ebuild has the testing keyword (`~amd64`, `~x86`). On a stable system, accept it for Porthole:
 
-# Install
+```bash
+mkdir -p /etc/portage/package.accept_keywords
+echo "app-portage/porthole" >> /etc/portage/package.accept_keywords/porthole
+```
+
+If `/etc/portage/package.accept_keywords` is a file on your system, add the line to that file instead.
+
+Then install it:
+
+```bash
 emerge --ask app-portage/porthole
 ```
 
 ### From Source
 
+Gentoo does not let pip change the system's Python packages, so install Porthole in a virtual environment there. `--system-site-packages` gives it access to Portage and PyGObject.
+
 ```bash
 git clone https://github.com/abdonmorales/porthole.git
 cd porthole
-pip install .
+python -m venv --system-site-packages ~/porthole-venv
+~/porthole-venv/bin/pip install .
+~/porthole-venv/bin/porthole
 ```
 
 ### From Tarball
 
+Same as above, with the source tarball from the [Releases](https://github.com/abdonmorales/porthole/releases) page:
+
 ```bash
 tar xzf porthole-0.7.2.tar.gz
 cd porthole-0.7.2
-pip install .
+python -m venv --system-site-packages ~/porthole-venv
+~/porthole-venv/bin/pip install .
+~/porthole-venv/bin/porthole
 ```
 
 ## Development
