@@ -24,6 +24,7 @@
 
 import json
 import os
+import tempfile
 
 from gi.repository import GLib
 
@@ -73,11 +74,17 @@ class Database(DBBase):
             return
         debug.dprint("DATABASE: save(); saving the descriptions to file: " + self._DBFile)
         data = {'version': DB_VERSION, 'sync_date': sync_time, 'descriptions': self.descriptions}
-        tempname = "%s.%d" % (self._DBFile, os.getpid())
         try:
-            with open(tempname, "w", encoding='utf-8') as f:
-                json.dump(data, f)
-            os.replace(tempname, self._DBFile)
+            # a name that nobody can guess, to not write to a link of another user
+            fd, tempname = tempfile.mkstemp(prefix="descriptions-", dir=os.path.dirname(self._DBFile))
+            try:
+                with os.fdopen(fd, "w", encoding='utf-8') as f:
+                    json.dump(data, f)
+                os.chmod(tempname, 0o644)
+                os.replace(tempname, self._DBFile)
+            except BaseException:
+                os.unlink(tempname)
+                raise
         except OSError as e:
             # they are only saved to search faster the next time
             debug.dprint("DATABASE: save(); failed to save the descriptions: %s" % e)

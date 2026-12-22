@@ -102,13 +102,35 @@ def can_sudo():
     """ return True if there is a tool to run a terminal command as root """
     return root_prefix() != ''
 
+def shell_variable(name, value, quote='"'):
+    """ return the string to set an environment variable in a shell command.
+        The value can come from an ebuild, so it could contain anything """
+    if re.fullmatch(r"[\w+@.~*/ -]*", value, re.ASCII):
+        return name + '=' + quote + value + quote
+    return name + '=' + shlex.quote(value)
+
+def resume_command(command, options=''):
+    """ return the command to resume an emerge command that was stopped. It is
+        returned unchanged if it is not one that merges packages """
+    prefix, args = split_root_prefix(command)
+    match = re.match(r"""((?:env\s+)?(?:\w+=(?:'[^']*'|"[^"]*"|[^\s'"])*\s+)*emerge)(?=\s)(.*)""", args, re.DOTALL)
+    # emerge does not accept package names together with --resume, it gets them
+    # and the other options from the list that it saved
+    if (not match or re.search("[;&|<>`$()\n]", match.group(2)) or pretend_check(match.group(2))
+            or re.search(r"\s(-[a-zA-Z]*[CcfFPs]|--(unmerge|prune|depclean|clean|fetch\S*|search\S*|sync|config))(\s|$)",
+                         match.group(2))):
+        return command
+    return prefix + match.group(1) + " --resume" + options
+
 def su_command(argv):
     """ return the command string to run argv, a list of strings, as root
         with the su client that is set in the preferences """
     su = config.Prefs.globals.su
     command = shlex.join(argv)
     client = os.path.basename(su.split()[0]) if su.strip() else ''
-    if client in ('gksudo', 'gksu', 'gnomesu', 'kdesu'):
+    if su.strip() == 'su':
+        su = 'su -c'
+    if client in ('gksudo', 'gksu', 'gnomesu', 'kdesu') or (client == 'su' and su.split()[-1] == '-c'):
         # these take the whole command as one argument
         return su + ' ' + shlex.quote(command)
     if su.strip() == 'sudo':

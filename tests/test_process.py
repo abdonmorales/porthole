@@ -18,11 +18,16 @@ def run(command, password=None, timeout=15):
         reader.password_callback = lambda: reader.write(password + "\n")
     reader.start()
     reader.start_process(*spawn(command, os.environ.copy()))
-    finished = done.wait(timeout)
+    # take the output like the terminal does, the reader waits if there is too much
+    output = ''
+    end = time.monotonic() + timeout
+    while not done.wait(0.02) and time.monotonic() < end:
+        output += reader.take_string()
+    finished = done.is_set()
     reader.die = True
     reader.join()
     assert finished
-    return reader.exit_status, reader.take_string()
+    return reader.exit_status, output + reader.take_string()
 
 
 def test_output_and_exit_status():
@@ -37,7 +42,11 @@ def test_all_output_is_read():
     assert output.split() == [str(number) for number in range(1, 50001)]
 
 
-def test_password_prompt():
+def test_password_prompt(monkeypatch):
+    from porthole.readers import process_reader
+
+    # test_security.py tests who may ask for it
+    monkeypatch.setattr(process_reader, "asks_for_password", lambda process, fd: True)
     status, output = run("printf 'Password: ' >/dev/tty; stty -echo </dev/tty; read x </dev/tty; echo got $x", "sécret")
     assert status == 0
     assert "got sécret" in output

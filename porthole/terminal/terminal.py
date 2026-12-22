@@ -100,6 +100,8 @@ class ProcessManager:
         # there is no window until it is needed
         self.window = None
         self.password = None
+        # the process that got the password
+        self.password_process = None
         self.killed = False
         self.Failed = False
         self.isPretend = False
@@ -450,6 +452,7 @@ class ProcessManager:
             self.term.append(TAB_INFO, self.line_buffer, tag)
             self.term.append(TAB_WARNING, self.line_buffer, tag)
             if not self.file_input:
+                self.process_queue.merge_started = True
                 self.set_file_name(self.line_buffer)
                 self.set_statusbar(self.line_buffer[:-1])
                 self.resume_line = self.line_buffer
@@ -667,7 +670,8 @@ class ProcessManager:
         a command that runs other commands as a different user"""
         return (self.reader.process_running and not self.killed
                 and PASSWORD_PROMPT.match(self.line_buffer) is not None
-                and re.search(r"\b(sudo|doas|pkexec|su)\b", self.process_queue.get_command()) is not None)
+                and re.search(r"\b(sudo|doas|pkexec|su)\b", self.process_queue.get_command()) is not None
+                and self.reader.waiting_for_password())
 
     def do_password_popup(self):
         """ Pops up a dialog asking for the users password """
@@ -678,6 +682,9 @@ class ProcessManager:
             self.term.append(TAB_PROCESS, self.process_buffer)
         self.process_buffer = ''
         self.line_buffer = ''
+        if self.password_process is self.reader.process:
+            # it asks again, so the password was wrong
+            self.password = None
         if self.password is not None: # have already entered password, forward it
             debug.dprint("TERMINAL: do_password_popup: forwarding previously-entered password to sudo")
             self.forward_password()
@@ -699,6 +706,7 @@ class ProcessManager:
     def forward_password(self):
         """ Callback to pass a password to the terminal process """
         if self.reader.write(self.password + '\n'):
+            self.password_process = self.reader.process
             self.term.append(TAB_PROCESS, '********')
             # set flag to watch for a bad password string
             self.badpassword_check = True
@@ -1021,7 +1029,9 @@ class ProcessManager:
             # strip the line numbers
             text = re.sub(r"^\d{6,} ", "", text, flags=re.MULTILINE)
         try:
-            with open(self.filename, "w", encoding='utf-8') as file:
+            # "x": the old file was renamed, do not follow a link that somebody
+            # else puts there
+            with open(self.filename, "x", encoding='utf-8') as file:
                 file.write(text)
         except OSError as e:
             err = _("Error writing to '%s': %s") % (self.filename, e.strerror)

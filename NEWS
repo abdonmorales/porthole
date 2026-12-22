@@ -16,8 +16,20 @@
 
     * Security: commands and configuration values are quoted, the helper that runs as root only
       changes portage's configuration files and replaces them atomically, the package
-      descriptions are cached as JSON instead of a pickle, and only web addresses and local files
-      are passed to the browser.
+      descriptions are cached as JSON instead of a pickle, and only web addresses and the help and
+      license files are passed to the browser.
+
+    * Security: the terminal only gives the password to sudo, doas, su or pkexec while it waits
+      for it.  Before, a package that printed "Password: " while it was built got it too.
+
+    * Security: use flags with shell characters in the ebuild of a third party repository could
+      run commands from the Advanced Emerge window.
+
+    * Upgrading packages works with the default options, they were skipped because of --noreplace.
+
+    * Resuming a stopped emerge works, emerge does not accept package names with --resume.
+
+    * A wrong password is not sent again, and "su" can be used to change files in /etc/portage.
 
     * The terminal shows all output, detects password prompts reliably and no longer uses all of
       the CPU time while it waits.

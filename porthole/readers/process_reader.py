@@ -29,6 +29,7 @@ import pty
 import re
 import select
 import subprocess
+import termios
 import threading
 import time
 
@@ -37,7 +38,11 @@ from porthole.utils import debug
 # the password prompts of sudo, doas, pkexec and su
 PASSWORD_PROMPT = re.compile(r"(^|.*\s)password( for \S+)?: ?$", re.IGNORECASE)
 
-# do not get too far ahead of the GUI when loading a file
+# the programs that ask for them, as in /proc/<pid>/comm (15 characters)
+PASSWORD_TOOLS = ("sudo", "sudo-rs", "doas", "su", "pkexec")
+POLKIT_HELPER = "polkit-agent-he"
+
+# do not get too far ahead of the GUI
 FILE_CHUNK = 8192
 MAX_PENDING = 65536
 
@@ -60,6 +65,57 @@ def spawn(command, env):
     finally:
         os.close(slave)
     return process, master
+
+
+def read_processes(proc="/proc"):
+    """returns {pid: (parent pid, name, real uid, effective uid)} for all processes"""
+    processes = {}
+    for pid in filter(str.isdigit, os.listdir(proc)):
+        try:
+            with open(os.path.join(proc, pid, "status"), encoding='utf-8', errors='replace') as f:
+                fields = dict(line.rstrip('\n').split(':\t', 1) for line in f if ':\t' in line)
+            ruid, euid = fields["Uid"].split()[:2]
+            processes[int(pid)] = (int(fields["PPid"]), fields["Name"], int(ruid), int(euid))
+        except (OSError, KeyError, ValueError):  # it is gone, or /proc hides it
+            continue
+    return processes
+
+def password_tool_waiting(pid, processes, uid):
+    """returns True if one of the PASSWORD_TOOLS was started by the process,
+       and has not started the command that it has to run as another user yet"""
+    todo = [pid]
+    while todo:
+        pid = todo.pop()
+        name, ruid, euid = processes[pid][1:]
+        children = [child for child, info in processes.items() if info[0] == pid]
+        if name in PASSWORD_TOOLS and euid == 0:
+            # pkexec has a helper that checks the password. Any other child is the
+            # command, or the second sudo process that sudo runs the command from.
+            if all(name == "pkexec" and processes[child][1] == POLKIT_HELPER for child in children):
+                return True
+        elif ruid == euid == uid:
+            todo += children
+        # else it is a command that already runs as another user, do not trust
+        # anything that it starts
+    return False
+
+def asks_for_password(process, fd):
+    """returns True if it is really sudo or a similar program that waits for a
+       password in the terminal. The output alone does not say that: anything
+       that a package prints while it is built is shown in the terminal too, and
+       it must not get the password of the user by printing a prompt."""
+    try:
+        attributes = termios.tcgetattr(fd)
+    except (OSError, termios.error):
+        return False
+    if attributes[3] & termios.ECHO:  # it would be shown
+        return False
+    processes = read_processes()
+    if process.pid in processes:
+        return password_tool_waiting(process.pid, processes, os.getuid())
+    # /proc hides the processes of other users (hidepid). sudo is still in the
+    # line mode when it asks, but not anymore when the command runs.
+    return process.poll() is None and bool(attributes[3] & termios.ICANON)
 
 
 class ProcessOutputReader(threading.Thread):
@@ -122,6 +178,11 @@ class ProcessOutputReader(threading.Thread):
                 return False
         return True
 
+    def waiting_for_password(self):
+        """returns True if the process can be trusted with a password"""
+        with self.lock:
+            return self.fd is not None and asks_for_password(self.process, self.fd)
+
     def close(self):
         """close the terminal, a process that still runs gets a hangup signal"""
         with self.lock:
@@ -147,13 +208,16 @@ class ProcessOutputReader(threading.Thread):
         decoder = codecs.getincrementaldecoder('utf-8')('replace')
         line = ''
         while not self.die:
+            if len(self.string) > MAX_PENDING:
+                time.sleep(0.05)
+                continue
             # use a timeout to be able to notice that we have to die
             if not select.select([self.fd], [], [], 0.25)[0]:
                 if self.process.poll() is not None:
                     # A program that it left in the background may still have
                     # the terminal open, do not wait for that one.
                     break
-                if self.password_callback and PASSWORD_PROMPT.match(line):
+                if self.password_callback and PASSWORD_PROMPT.match(line) and self.waiting_for_password():
                     line = ''
                     self.password_callback()
                 continue
@@ -167,7 +231,7 @@ class ProcessOutputReader(threading.Thread):
                 break
             text = decoder.decode(data)
             self.add_string(text)
-            line = re.split('[\r\n]', line + text)[-1]
+            line = re.split('[\r\n]', line + text)[-1][-FILE_CHUNK:]
         if self.die:
             return
         self.close()

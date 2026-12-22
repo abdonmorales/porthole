@@ -347,7 +347,10 @@ class MainWindow:
         old_pretend_value = config.Prefs.emerge.pretend
         config.Prefs.emerge.pretend = "pretend" in action
         try:
-            self.setup_command(portage_lib.get_name(full_name), command + config.Prefs.emerge.get_string() + atom)
+            options = config.Prefs.emerge.get_string()
+            if "emerge" in action and "ebuild" not in arg:
+                options = self.emerge_options(db.db.get_package(full_name))
+            self.setup_command(portage_lib.get_name(full_name), command + options + atom)
         finally:
             config.Prefs.emerge.pretend = old_pretend_value
         return True
@@ -484,9 +487,17 @@ class MainWindow:
         package = utils.get_treeview_selection(self.package_view, 2)
         self.emerge_package(package, sudo)
 
+    def emerge_options(self, package):
+        """return the string with the emerge options for the package"""
+        options = config.Prefs.emerge.get_string()
+        if "--noreplace " in options and "--update " not in options and package and package.is_upgradable():
+            # --noreplace alone skips a package if any version of it is installed
+            options += "--update "
+        return options
+
     def emerge_package(self, package, sudo=False):
         """Emerge the package."""
-        command = "emerge" + config.Prefs.emerge.get_string() + package.full_name
+        command = "emerge" + self.emerge_options(package) + package.full_name
         self.setup_command(package.get_name(), self.add_root_prefix(command, sudo))
 
     def adv_emerge_btn(self, widget):
@@ -629,7 +640,7 @@ class MainWindow:
                 self.check_for_root()
                 return
             for key in self.keyorder:
-                options = config.Prefs.emerge.get_string()
+                options = self.emerge_options(self.packages_list[key])
                 if not self.packages_list[key].in_world and "--oneshot" not in options:
                     debug.dprint("MAINWINDOW: upgrade_packages(); dependancy selected: " + key)
                     options += "--oneshot "
