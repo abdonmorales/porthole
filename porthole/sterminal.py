@@ -22,21 +22,8 @@
 '''
 
 
-import datetime
-
-id = datetime.datetime.now().microsecond
-print("STERMINAL: id initialized to ", id)
-
-import errno
-import os
-import pty
-import signal
-import string
-import threading
-import time
-
 # next, avoid a circular import and go direct
-from porthole.readers.process_reader import ProcessOutputReader
+from porthole.readers.process_reader import ProcessOutputReader, spawn
 from porthole.utils import debug, utils
 from porthole.utils.dispatcher import Dispatcher
 
@@ -46,55 +33,31 @@ class SimpleTerminal:
     """
     def __init__(self, command, need_output,  dprint_output='', callback=None):
         self.command = command
-        self.pid = None
         # create the process reader
         self.reader = ProcessOutputReader(Dispatcher(self.cleanup), dprint_output)
         self.reader.record_output = need_output
+        self.reader.password_callback = Dispatcher(self.get_password)
         self.callback = callback
         # start the reader
         self.reader.start()
 
     def _run(self):
-        debug.dprint("STERMINAL: run_app(); process id = %d *******************" %os.getpid())
-        env = utils.environment()
-        # next section probably not needed since this will usually be run one time only
-        if self.reader.fd:
-            if os.isatty(self.reader.fd):
-                debug.dprint("STERMINAL: self.reader already has fd, closing")
-                os.close(self.reader.fd)
-            else:
-                debug.dprint("STERMINAL: self.reader has fd but seems to be already closed.")
-                try:
-                    os.close(self.reader.fd)
-                except OSError as e:
-                    debug.dprint("STERMINAL: error closing self.reader.fd: %s" % e)
+        debug.dprint("STERMINAL: _run(); command = %s" % self.command)
+        self.reader.start_process(*spawn(self.command, utils.environment()))
 
-        self.pid, self.reader.fd = pty.fork()
-        if self.pid == pty.CHILD:  # child
-            try:
-                # run the command
-                shell = "/bin/sh"
-                os.execve(shell, [shell, '-c', self.command],
-                    env)
-            except Exception as e:
-                debug.dprint("STERMINAL: Error in child" + e)
-                os._exit(1)
+    def get_password(self):
+        """the command is waiting for a password, ask the user for it"""
+        # imported here to avoid a circular import
+        from porthole.dialogs.password import ask_password
+        password = ask_password(self.command)
+        if password is None:
+            self.reader.write("\x03")  # control-C
         else:
-            # set process_running so the reader thread reads it's output
-            self.reader.process_running = True
-            debug.dprint("STERMINAL: pty process id: %s ******" % self.pid)
-        return
+            self.reader.write(password + "\n")
 
     def cleanup(self):
-        # reset to None, so next one starts properly
-        self.reader.fd = None
+        """the command finished"""
+        debug.dprint("STERMINAL: process finished, status %s" % self.reader.exit_status)
         self.reader.die = True
-        # clean up finished process
-        try:
-            m = os.waitpid(self.pid, 0) # wait for any child processes to finish
-            debug.dprint("STERMINAL: process %s finished, status %s" % m)
-        except OSError as e:
-            if not e.args[0] == 10: # 10 = no process to kill
-                debug.dprint("STERMINAL: OSError %s" % e)
         if self.callback:
             self.callback()

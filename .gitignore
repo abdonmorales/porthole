@@ -34,4 +34,6 @@ htmlcov/
 # Build
 *.tar.gz
 *.tar.bz2
-MANIFEST
+
+# Compiled translations
+*.mo

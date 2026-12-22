@@ -1,4 +1,33 @@
 
+0.7.2:
+    * Porthole starts again.  It looked for the removed libglade library and stopped if it was
+      not installed, and saving the package descriptions stopped with an error.
+
+    * Restored the parts of the UI that were lost in the GTK 3 port: the toolbar, the menu icons,
+      the names in the "View:" list, the layout of the terminal window and the search entry.
+
+    * Works with current Portage versions: repositories, sets, package.accept_keywords, use flags
+      and their descriptions, dependencies, and directories in /etc/portage.
+
+    * The Dependencies tab loads the dependencies of a dependency when it is expanded.  Loading
+      all of them at once could block porthole for minutes.
+
+    * sudo, doas and pkexec work, also to change the files in /etc/portage.
+
+    * Security: commands and configuration values are quoted, the helper that runs as root only
+      changes portage's configuration files and replaces them atomically, the package
+      descriptions are cached as JSON instead of a pickle, and only web pages are passed to the
+      browser.
+
+    * The terminal shows all output, detects password prompts reliably and no longer uses all of
+      the CPU time while it waits.
+
+    * Translations are compiled and installed.
+
+    * Removed the unfinished pkgcore backend, it never worked with this version.
+
+    * Needs Python 3.10 or later.
+
 0.7.0:
     * Migrated entire codebase from Python 2 to Python 3.9+.
 

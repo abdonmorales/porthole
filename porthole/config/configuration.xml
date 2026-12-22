@@ -46,7 +46,7 @@
       <error-7>^\sOSError: \[Errno </error-7>
       <error-8>.*[Ee][Rr][Rr][Oo][Rr]: The above package list contains packages which cannot be</error-8>
       <error-9>.* installed at the same time on the same system.</error-9>
-      <error-10>.*[Ee][Rr][Rr][Oo][Rr]: .*[Ff][Aa][Ii][Ll][Ee][Dd]:</error-10>
+      <error-10>.*[Ee][Rr][Rr][Oo][Rr]: .*[Ff][Aa][Ii][Ll][Ee][Dd]( \(.*\))?:</error-10>
     </error>
     <noterror py_type="list" item_count="0">
     </noterror>
@@ -55,9 +55,9 @@
     </caution>
     <notcaution py_type="list" item_count="0">
     </notcaution>
-    <emerge>^&gt;&gt;&gt; emerge [^/]</emerge>
+    <emerge>^&gt;&gt;&gt; ([Ee]merge [^/]|Emerging (binary )?\()</emerge>
     <ebuild>^\d+\s+\[ebuild.*</ebuild>
-    <merged>merged.$</merged>
+    <merged>(merged\.$|^&gt;&gt;&gt; Completed \()</merged>
     <unmerged>^\*\*\* Unmerging</unmerged>
     <needaction py_type="list" item_count="6">
       <needaction-1>^ \* .*emerge</needaction-1>
@@ -69,7 +69,7 @@
     </needaction>
     <notneedaction py_type="list" item_count="0">
     </notneedaction>
-    <badpassword py_type="list" item_count="44">
+    <badpassword py_type="list" item_count="46">
       <badpassword-1>^Sorry, try again.</badpassword-1>
       <badpassword-2>^Just what do you think you're doing Dave?</badpassword-2>
       <badpassword-3>^ It can only be attributed to human error.</badpassword-3>
@@ -114,6 +114,8 @@
       <badpassword-42>^Harm can come to a young lad like that!</badpassword-42>
       <badpassword-43>^It's only your word against mine.</badpassword-43>
       <badpassword-44>^I think ... err ... I think ... I think I'll go home</badpassword-44>
+      <badpassword-45>^doas: Authentication failed</badpassword-45>
+      <badpassword-46>^su: Authentication failure</badpassword-46>
     </badpassword>
     <notbadpassword py_type="list" item_count="0">
     </notbadpassword>

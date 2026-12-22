@@ -58,12 +58,11 @@
 #
 ###############################################################################
 
+import os
 import sys
-
-try:
-     from xml.dom.minidom import getDOMImplementation, parse
-except Exception as e:
-     print("*** Error loading xml.dom.minidom. Original exception was: %s" % e, file=sys.stderr)
+import tempfile
+from xml.dom.minidom import getDOMImplementation, parse
+from xml.parsers.expat import ExpatError
 
 
 class XMLManagerError(Exception):
@@ -101,12 +100,13 @@ class XMLManager:
                              create an empty DOM
             Returns: xmlmanager object instance
         """
-        if source != None:
+        self.__dom = None
+        if source is not None:
             try:
                 self.__dom = parse(source)
                 self.name = self.__dom.documentElement.tagName
                 self.version = self.__dom.documentElement.getAttribute('ver')
-            except: # possibly a bad/empty file
+            except (OSError, ExpatError, ValueError):  # possibly a bad/empty file
                 print("XMLMGR: Error loading preferences file %s.  Setting to None to load default settings" %source, file=sys.stderr)
                 self.__dom = None
                 self.name = "xml_mgr"
@@ -120,12 +120,12 @@ class XMLManager:
     def __del__(self):
         """ Default destructor """
         if self.__dom:
-          self.__dom.unlink()
+            self.__dom.unlink()
 
 
     def __initDOM(self):
         """ Initialize DOM if it is empty, otherwise exit """
-        if self.__dom == None:
+        if self.__dom is None:
             impl = getDOMImplementation()
             self.__dom = impl.createDocument(None, self.name, None)
 
@@ -147,42 +147,28 @@ class XMLManager:
              results when duplicate element names exist across
              multiple levels. 
         """
-        if startnode == None:
-            try:
-                node = self.__dom.documentElement
-            except:
-                raise XMLManagerError("NodeNotFound", path_list)
+        if startnode is None:
+            if self.__dom is None:
+                raise XMLManagerError("NodeNotFound", '/'.join(path_list))
+            node = self.__dom.documentElement
         else:
             node = startnode
 
-        level = 0  # start with first list item
-        maxlevel = len(path_list)-1  # don't go past end of list
-        while level <= maxlevel:
-            # skip over empty element names
-            if len(path_list[level]) == 0:
-                 level += 1
-            if node.hasChildNodes():
-                found = False
-                for x in node.childNodes:
-                    if x.nodeType == x.ELEMENT_NODE and x.nodeName == path_list[level]:
-                        found = True
-                        break
-                if found:
-                     level += 1
-                     node = x
-                else:
-                     raise XMLManagerError("NodeNotFound", path_list)
+        for name in path_list:
+            if not name:  # skip over empty element names
+                continue
+            for child in node.childNodes:
+                if child.nodeType == child.ELEMENT_NODE and child.nodeName == name:
+                    node = child
+                    break
             else:
-                raise XMLManagerError("NodeNotFound", path_list)
-        return x
+                raise XMLManagerError("NodeNotFound", '/'.join(path_list))
+        return node
 
-    def __NodeText(self,nodelist):
+    def __NodeText(self, nodelist):
         """ Private function to extract text from child nodes """
-        rc = ""
-        for node in nodelist:
-            if node.nodeType == node.TEXT_NODE:
-                rc = rc + node.data
-        return rc
+        return "".join(node.data for node in nodelist
+                       if node.nodeType == node.TEXT_NODE)
 
     def __InsertValue(self, pnode, nodeName, value):
         """ Private method to convert basic python variable types
@@ -198,81 +184,34 @@ class XMLManager:
 
         # Handle None as special case
 
-        if value == None:
+        if value is None:
             newnode.setAttribute('py_type', 'none')
 
-        # String types
         # Note: check for empty strings, they wreak havoc if you try
         # to use the .createTextNode() & appendChild() methods
 
-        elif type(value) == str:
-            if len(value) > 0:
-                text = self.__dom.createTextNode(value)
-                node.appendChild(text)
+        elif isinstance(value, str):
+            if value:
+                node.appendChild(self.__dom.createTextNode(value))
 
-        elif type(value) == str:
-            newnode.setAttribute('py_type', 'unicode')
-            if len(value) > 0:
-                text = self.__dom.createTextNode(str(value))
-                node.appendChild(text)
+        # bool has to be tested before int, since bool is a subclass of int
 
-        # Number types
-
-        elif type(value) == int:
-            newnode.setAttribute('py_type', 'int')
-            text = self.__dom.createTextNode(str(value))
-            node.appendChild(text)
-
-        elif type(value) == int:
-            newnode.setAttribute('py_type', 'long')
-            text = self.__dom.createTextNode(str(value))
-            node.appendChild(text)
-
-        elif type(value) == float:
-            newnode.setAttribute('py_type', 'float')
-            text = self.__dom.createTextNode(str(value))
-            node.appendChild(text)
-
-        elif type(value) == complex:
-            newnode.setAttribute('py_type', 'complex')
-            text = self.__dom.createTextNode(str(value).strip('()'))
-            node.appendChild(text)
-
-        elif type(value) == bool:
-            newnode.setAttribute('py_type', 'bool')
-            text = self.__dom.createTextNode(str(value))
-            node.appendChild(text)
+        elif isinstance(value, (bool, int, float, complex)):
+            newnode.setAttribute('py_type', type(value).__name__)
+            node.appendChild(self.__dom.createTextNode(str(value).strip('()')))
 
         # Lists and tuples and dictionaries (oh my!)
         # Note: this method is called recursively to process
-        # structures that contain simpler types
+        # structures that contain simpler types.  Dictionaries are
+        # converted to key,value tuples and typed as dict in the
+        # attribute (we will sort it out later)
 
-        elif type(value) == list:
-            newnode.setAttribute('py_type', 'list')
+        elif isinstance(value, (list, tuple, dict)):
+            items = value.items() if isinstance(value, dict) else value
+            newnode.setAttribute('py_type', type(value).__name__)
             newnode.setAttribute('item_count', str(len(value)))
-            count = 1
-            for item in value:
+            for count, item in enumerate(items, 1):
                 self.__InsertValue(node, nodeName + '-' + str(count), item)
-                count += 1
-
-        elif type(value) == tuple:
-            newnode.setAttribute('py_type', 'tuple')
-            newnode.setAttribute('item_count', str(len(value)))
-            count = 1
-            for item in value:
-                self.__InsertValue(node, nodeName + '-' + str(count), item)
-                count += 1
-
-        # Note: dictionaries are converted to key,value tuple and
-        # typed as dict in attribute (we will sort it out later)
-
-        elif type(value) == dict:
-            newnode.setAttribute('py_type', 'dict')
-            newnode.setAttribute('item_count', str(len(value)))
-            count = 1
-            for item in list(value.items()):
-                self.__InsertValue(node, nodeName + '-' + str(count), item)
-                count += 1
         else:
             raise XMLManagerError("UnsupportedType", str(type(value)))
 
@@ -293,6 +232,8 @@ class XMLManager:
         # Get list of nodes matching end node tag
 
         nodelist = node.getElementsByTagName(path[-1])
+        if not nodelist:
+            raise XMLManagerError("NodeNotFound", namedef)
 
         # Begin iterating through all the children of this node and
         # compile the node data into an list.  Type according to py_type
@@ -302,51 +243,36 @@ class XMLManager:
         attrib = None
         for node in nodelist:
             attrib = node.getAttribute('py_type')
-
-        # added lstrip() and rstrip() to node text values to
-        # prevent errors reloading values from a saved file via the minidom
-        # built-in writexml().  This eliminates the need for pyxml's PrettyPrint
+            # strip the text values to prevent errors reloading values
+            # from a saved file via the minidom built-in writexml().
+            text = self.__NodeText(node.childNodes).strip()
             if attrib == 'none':
                 temp_list.append(None)
-            elif attrib in ['','str'] or attrib == 'unicode':
-                temp_list.append(str((self.__NodeText(node.childNodes).lstrip()).rstrip()))
-            elif attrib == 'int' or attrib == 'long':
-                temp_list.append(int((self.__NodeText(node.childNodes).lstrip()).rstrip()))
+            elif attrib in ('', 'str', 'unicode'):
+                temp_list.append(text)
+            elif attrib in ('int', 'long'):
+                temp_list.append(int(text))
             elif attrib == 'float':
-                temp_list.append(float((self.__NodeText(node.childNodes).lstrip()).rstrip()))
+                temp_list.append(float(text))
             elif attrib == 'complex':
-                temp_list.append(complex((self.__NodeText(node.childNodes).lstrip()).rstrip()))
+                temp_list.append(complex(text))
             elif attrib == 'bool':
-                temp_list.append((self.__NodeText(node.childNodes).lstrip()).rstrip()=='True')
-            elif attrib == 'list':
+                temp_list.append(text == 'True')
+            elif attrib in ('list', 'tuple', 'dict'):
                 count = int(node.getAttribute('item_count'))
-                y = 1
-                while y <= count:
-                    temp_list.append(self.getitem(namedef+'/'+path[-1]+'-'+str(y)))
-                    y += 1
-            elif attrib == 'tuple':
-                temp_list = ()
-                count = int(node.getAttribute('item_count'))
-                y = 1
-                while y <= count:
-                    temp_list = temp_list + (self.getitem(namedef+'/'+path[-1]+'-'+str(y)),)
-                    y += 1
-            elif attrib == 'dict':
-                temp_list = {}
-                count = int(node.getAttribute('item_count'))
-                y = 1
-                while y <= count:
-                    key, value = self.getitem(namedef+'/'+path[-1]+'-'+str(y))
-                    temp_list[key] = value
-                    y += 1
+                items = [self.getitem('%s/%s-%d' % (namedef, path[-1], y))
+                         for y in range(1, count + 1)]
+                if attrib == 'list':
+                    temp_list.extend(items)
+                else:
+                    temp_list = tuple(items) if attrib == 'tuple' else dict(items)
             else:
-                print(attrib, "is unknown type")
-
+                print("XMLMGR: %s is unknown type" % attrib, file=sys.stderr)
 
         # If multiple values are found, return as a list
         # otherwise, just return the single item
 
-        if attrib != 'list' and len(temp_list) == 1:
+        if attrib not in ('list', 'tuple', 'dict') and len(temp_list) == 1:
             return temp_list[0]
         else:
             return temp_list
@@ -368,20 +294,14 @@ class XMLManager:
         # the parent of the desired node (hence len(path)-1).  Remove
         # empty nodes (i.e. leading & trailing slashes)
 
-        path = namedef.split('/')
-        for x in range(1,len(path)):
-            if path[x-1] == '':
-                del path[x-1]
-        x = 0
+        path = [name for name in namedef.split('/') if name]
         node = self.__dom.documentElement   # start with root doc element
-        while x < len(path)-1:
+        for name in path[:-1]:
             try:
-                 node = self.__FindNode([path[x]], node)
-            except:
+                node = self.__FindNode([name], node)
+            except XMLManagerError:
                 # Node doesn't exist, create it
-                newnode = self.__dom.createElement(path[x])
-                node = node.appendChild(newnode)
-            x += 1
+                node = node.appendChild(self.__dom.createElement(name))
 
         # Found the parent node to insert info into
         # Now create element to hold the item
@@ -395,6 +315,15 @@ class XMLManager:
                 destination = string representing file name
             Returns: nothing (except satisfaction ;) )
         """
-        file = open(destination,"w")
-        self.__dom.writexml(file, addindent='\t', newl='\n')
-        file.close()
+        # write to a temporary file first, so that an error (disk full, etc.)
+        # can not leave the user with a truncated file.
+        self.__initDOM()
+        destination = os.path.realpath(destination)
+        fd, tmpname = tempfile.mkstemp(dir=os.path.dirname(destination))
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as file:
+                self.__dom.writexml(file, addindent='\t', newl='\n', encoding='utf-8')
+            os.replace(tmpname, destination)
+        except BaseException:
+            os.unlink(tmpname)
+            raise

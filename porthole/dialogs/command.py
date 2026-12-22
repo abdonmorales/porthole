@@ -30,9 +30,9 @@ from gettext import gettext as _
 from gi.repository import Gtk
 
 from porthole import config
-from porthole.loaders.loaders import load_web_page
+from porthole.loaders.loaders import load_help_page
 from porthole.utils import debug
-from porthole.version import version
+from porthole.utils.glade import load_glade
 
 
 class RunDialog:
@@ -40,10 +40,7 @@ class RunDialog:
 
     def __init__(self, call_back, run_anyway=False):
         # setup glade
-        self.gladefile = config.Prefs.DATA_PATH + config.Prefs.use_gladefile
-        self.wtree = Gtk.Builder()
-
-        self.wtree.add_objects_from_file(self.gladefile, ["run_dialog"])
+        self.wtree = load_glade("porthole.glade", "run_dialog")
         # register callbacks
         callbacks = {"on_help" : self.help,
                      "on_execute" : self.execute,
@@ -54,57 +51,30 @@ class RunDialog:
         self.command = None
         self.call_back = call_back
         self.run_anyway = run_anyway
-        if config.Prefs:
-            #debug.dprint("COMMAND: config.Prefs == True")
-            self.history = config.Prefs.run_dialog.history
-        else:
-            debug.dprint("COMMAND: config.Prefs == False")
-            self.history = ["", "emerge ",
-                            "ACCEPT_KEYWORDS='~x86' emerge ",
-                            "USE=' ' emerge ",
-                            "ACCEPT_KEYWORDS='~x86' USE=' ' emerge"]
-        #debug.dprint("COMMAND: self.history:")
-        #debug.dprint(self.history)
+        self.history = config.Prefs.run_dialog.history
         self.window = self.wtree.get_object("run_dialog")
         self.combo = self.wtree.get_object("comboboxentry1")
-        self.entry = self.combo.child
-        #self.list = self.wtree.get_object("combo-list")
+        self.entry = self.combo.get_child()
         # Build a formatted combo list from the versioninfo list
         self.comboList = Gtk.ListStore(str)
-        index = 0
         for x in self.history:
             # Set the combo list
             self.comboList.append([x])
 
         # Set the comboboxentry to the new model
         self.combo.set_model(self.comboList)
-        self.combo.set_text_column(0)
-        self.entry.connect("activate", self.activate, self.command)
-        if config.Prefs:
-            self.window.resize(config.Prefs.run_dialog.width,
-                                config.Prefs.run_dialog.height)
-            # MUST! do this command last, or nothing else will _init__
-            # after it until emerge is finished.
-            # Also causes runaway recursion.
-            # size_request signal removed in GTK 3; use configure-event instead
-            self.window.connect("configure-event", self.on_size_request)
-
-    def activate(self, widget, command):
-        """Adds the command line entry to the queue"""
-        self.command = self.entry.get_text()
-        if self.command:
-            #debug.dprint("COMMAND: activated: %s" %self.command)
-            self.call_back(_("command line entry"), self.command, self.run_anyway)
-            self.history_add()
-        self.cancel(None)
+        self.combo.set_entry_text_column(0)
+        self.entry.connect("activate", self.execute)
+        self.window.resize(config.Prefs.run_dialog.width,
+                            config.Prefs.run_dialog.height)
+        self.window.connect("configure-event", self.on_size_request)
 
     def execute(self, widget):
         """Adds the command line entry to the queue"""
         self.command = self.entry.get_text()
-        if self.command:
-            #debug.dprint("COMMAND: execute: %s" %self.command)
-            self.call_back(_("command line entry"), self.command, self.run_anyway)
+        if self.command.strip():
             self.history_add()
+            self.call_back(_("command line entry"), self.command, self.run_anyway)
         self.cancel(None)
 
     def cancel(self, widget):
@@ -113,7 +83,7 @@ class RunDialog:
 
     def help(self, widget):
         """ Display help file with web browser """
-        load_web_page('file://' + config.Prefs.DATA_PATH + 'help/custcmd.html', config.Prefs)
+        load_help_page('custcmd.html')
 
 
     def on_size_request(self, window, gbox):
@@ -144,8 +114,4 @@ class RunDialog:
     def command_changed(self,widget):
         """Updates the Gtk.Entry with the history item selected"""
         debug.dprint("COMMAND: changing entry item")
-        return # not needed at this time
-        model = widget.get_model()
-        iter = widget.get_active_iter()
-        selection = model.get_value(iter, 0)
 

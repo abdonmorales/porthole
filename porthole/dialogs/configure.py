@@ -24,22 +24,30 @@
 
 import gi
 
-gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
+gi.require_version('Gtk', '3.0')
 from gi.repository import Gdk, Gtk
 
-from porthole import backends, config
-from porthole.loaders.loaders import load_web_page
+from porthole import config
+from porthole.backends import portage_lib
+from porthole.loaders.loaders import load_help_page
 from porthole.utils import debug
+from porthole.utils.glade import load_glade
 
-portage_lib = backends.portage_lib
 
-def _parse_color(spec):
-    """Helper to handle Gdk.color_parse() returning (success, color) in GTK 3."""
-    result = Gdk.color_parse(spec)
-    if isinstance(result, tuple):
-        return result[1] if result[0] else None
-    return result
+def parse_color(spec):
+    """returns the Gdk.Color for the color string, or black if it is not valid"""
+    return Gdk.color_parse(spec) or Gdk.Color(0, 0, 0)
+
+def default_colors():
+    """returns the (foreground, background) Gdk.Colors of a text view"""
+    context = Gtk.TextView().get_style_context()
+    context.add_class(Gtk.STYLE_CLASS_VIEW)
+    colors = []
+    for name, default in (("theme_text_color", "black"), ("theme_base_color", "white")):
+        found, rgba = context.lookup_color(name)
+        colors.append(rgba.to_color() if found else parse_color(default))
+    return colors
 
 class ConfigDialog:
     """Class to display a GUI for configuring Porthole"""
@@ -48,12 +56,7 @@ class ConfigDialog:
         """ Initialize Config GUI """
 
         # Parse glade file
-        self.gladefile = config.Prefs.DATA_PATH + "/glade/config.glade"
-        self.wtree = Gtk.Builder()
-
-        self.wtree.set_translation_domain(config.Prefs.APP)
-
-        self.wtree.add_objects_from_file(self.gladefile, ["config"])
+        self.wtree = load_glade("config.glade", "config")
 
         # register callbacks
         callbacks = {
@@ -93,7 +96,7 @@ class ConfigDialog:
             self.apply_widget_values()
         elif response_id == Gtk.ResponseType.HELP:
             #Display help file with web browser
-            load_web_page('file://' + config.Prefs.DATA_PATH + 'help/customize.html')
+            load_help_page('customize.html')
         else:
             pass
 
@@ -107,7 +110,7 @@ class ConfigDialog:
             if button_widget.get_alpha() > 40000:
                 button_widget.set_alpha(32767)
                 button_widget.set_use_alpha(True)
-                name = button_widget.get_property('name')
+                name = Gtk.Buildable.get_name(button_widget)
                 if name == 'default_fg':
                     button_widget.set_color(self.default_textview_fg)
                 elif name == 'default_bg':
@@ -129,15 +132,16 @@ class ConfigDialog:
         # if button is default-button: change colour in all buttons using default.
         color = button_widget.get_color()
         ext = None
-        if button_widget.get_property('name') == 'default_fg':
+        name = Gtk.Buildable.get_name(button_widget)
+        if name == 'default_fg':
             ext = "fg"
-        elif button_widget.get_property('name') == 'default_bg':
+        elif name == 'default_bg':
             ext = "bg"
         if not ext or not hasattr(self, 'tagnamelist'):
             return
         for name in self.tagnamelist:
             widget = self.wtree.get_object('_'.join([name, ext]))
-            if widget:
+            if widget and widget is not button_widget:
                 if widget.get_alpha() < 40000:
                     widget.set_color(color)
 
@@ -194,7 +198,9 @@ class ConfigDialog:
             ['emerge', 'verbose'],
             ['emerge', 'nospinner'],
             ['emerge', 'fetch'],
-            ['emerge', 'upgradeonly'],
+            ['emerge', 'update'],
+            ['emerge', 'oneshot'],
+            ['emerge', 'noreplace'],
             ['globals', 'enable_archlist'],
             ##['globals', 'enable_all_keywords'],
             ['globals', 'use_custom_browser'],
@@ -211,12 +217,10 @@ class ConfigDialog:
 
         # Terminal Color Tags
         default = config.Prefs.TAG_DICT['default']
-        attributes = Gtk.TextView().get_default_attributes()
-        self.default_textview_fg = attributes.fg_color
-        self.default_textview_bg = attributes.bg_color
-        if default[0]: default_fg = _parse_color(default[0])
+        self.default_textview_fg, self.default_textview_bg = default_colors()
+        if default[0]: default_fg = parse_color(default[0])
         else: default_fg = self.default_textview_fg
-        if default[1]: default_bg = _parse_color(default[1])
+        if default[1]: default_bg = parse_color(default[1])
         else: default_bg = self.default_textview_bg
 
         for name in self.tagnamelist:
@@ -224,7 +228,7 @@ class ConfigDialog:
             widget = self.wtree.get_object(name + '_fg')
             if widget:
                 if color:
-                    widget.set_color(_parse_color(color))
+                    widget.set_color(parse_color(color))
                 else:
                     widget.set_color(default_fg)
                     widget.set_alpha(32767) # to show it's using the default value
@@ -233,7 +237,7 @@ class ConfigDialog:
             widget = self.wtree.get_object(name + '_bg')
             if widget:
                 if color:
-                    widget.set_color(_parse_color(color))
+                    widget.set_color(parse_color(color))
                 else:
                     widget.set_color(default_bg)
                     widget.set_alpha(32767) # to show it's using the default value
@@ -252,16 +256,16 @@ class ConfigDialog:
             widget = self.wtree.get_object('fg_' + name)
             if widget:
                 if color:
-                    widget.set_color(_parse_color(color))
+                    widget.set_color(parse_color(color))
                 else: # this should never happen, but just in case...
-                    widget.set_color(_parse_color(name))
+                    widget.set_color(parse_color(name))
             color = config.Prefs.TAG_DICT['bg_' + name][1]
             widget = self.wtree.get_object('bg_' + name)
             if widget:
                 if color:
-                    widget.set_color(_parse_color(color))
+                    widget.set_color(parse_color(color))
                 else: # this should never happen, but just in case...
-                    widget.set_color(_parse_color(name))
+                    widget.set_color(parse_color(name))
 
         # View Colours
         for name in self.viewoptions:
@@ -269,7 +273,7 @@ class ConfigDialog:
             widget = self.wtree.get_object(name)
             if widget:
                 if color:
-                    widget.set_color(_parse_color(color))
+                    widget.set_color(parse_color(color))
                 else:
                     widget.set_color(default_fg)
 
@@ -289,26 +293,22 @@ class ConfigDialog:
         # Sync combobox
         store = Gtk.ListStore(str)
         widget = self.wtree.get_object('sync_combobox')
-        tempiter = None
         if widget:
-            for command, label in self.syncmethods:
-                if not command.startswith('#'):
-                    tempiter = store.append([command])
-                    if command == config.Prefs.globals.Sync:
-                        iter = tempiter
+            commands = [command for command, label in self.syncmethods if not command.startswith('#')]
+            for command in commands:
+                store.append([command])
             widget.set_model(store)
             cell = Gtk.CellRendererText()
             widget.pack_start(cell, True)
             widget.add_attribute(cell, 'text', 0)
-            if tempiter:
-                widget.set_active_iter(iter)
+            if config.Prefs.globals.Sync in commands:
+                widget.set_active(commands.index(config.Prefs.globals.Sync))
 
         # Custom Command History
         for x in [1, 2, 3, 4, 5]:
             widget = self.wtree.get_object('history' + str(x))
             if widget:
-                pref = config.Prefs.run_dialog.history[x]
-                widget.set_text(pref)
+                widget.set_text(self.get_history(x))
 
         # custom browser command
         widget = self.wtree.get_object('custom_browser_command')
@@ -375,7 +375,7 @@ class ConfigDialog:
                 if color:
                     config.Prefs.TAG_DICT['bg_' + name][1] = self.get_color_spec(color)
                 else: # this should never happen, but just in case...
-                    widget.set_color(_parse_color(name))
+                    widget.set_color(parse_color(name))
 
         # View Colours
         for name in self.viewoptions:
@@ -413,7 +413,7 @@ class ConfigDialog:
         if widget:
             model = widget.get_model()
             iter = widget.get_active_iter()
-            sync_command = model.get_value(iter, 0)
+            sync_command = model.get_value(iter, 0) if iter else None
             for command, label in self.syncmethods:
                 if command == sync_command:
                     config.Prefs.globals.Sync = command
@@ -425,7 +425,7 @@ class ConfigDialog:
             widget = self.wtree.get_object('history' + str(x))
             if widget:
                 text = widget.get_text()
-                if text != config.Prefs.run_dialog.history[x]:
+                if text != self.get_history(x):
                     config.Prefs.run_dialog.history[x] = text
 
         # custom browser command
@@ -443,11 +443,15 @@ class ConfigDialog:
                 config.Prefs.globals.su = text
 
 
+    def get_history(self, x):
+        """ returns item x of the custom command history """
+        history = config.Prefs.run_dialog.history
+        while len(history) <= x:
+            history.append('')
+        return history[x]
+
     def get_color_spec(self, color):
-        red = hex(color.red)[2:].zfill(4)
-        green = hex(color.green)[2:].zfill(4)
-        blue = hex(color.blue)[2:].zfill(4)
-        return '#' + red + green + blue
+        return '#%04x%04x%04x' % (color.red, color.green, color.blue)
 
     def build_archlist_widget(self):
         """ Create a table layout and populate it with 
@@ -457,7 +461,7 @@ class ConfigDialog:
         debug.dprint("CONFIGDIALOG: build_archlist_widget()")
 
         # If frame has any children, remove them
-        child = self.KeywordsFrame.child
+        child = self.KeywordsFrame.get_child()
         if child != None:
             self.KeywordsFrame.remove(child)
 
@@ -480,7 +484,7 @@ class ConfigDialog:
         button_added = False
         clickable_button = False
         for keyword in keywords:
-            button = Gtk.CheckButton(keyword)
+            button = Gtk.CheckButton(label=keyword)
             self.kwList.append([button, keyword])
             table.attach(button, col, col+1, row, row+1)
             button.show()

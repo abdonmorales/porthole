@@ -21,179 +21,155 @@
     along with this program; if not, write to the Free Software
     Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 '''
-import gi
 
-gi.require_version('Gtk', '3.0')
-gi.require_version('Gdk', '3.0')
-gi.require_version('GdkPixbuf', '2.0')
-import datetime
-
-from gi.repository import Gdk, GdkPixbuf, GLib, GObject, Gtk
-
-id = datetime.datetime.now().microsecond
-print("STARTUP: id initialized to ", id)
-
-# proper way to enable threading.  Do this first before any other code
-# GObject.threads_init() not needed in GTK3
-# now for the rest
-
-# setup our path so we can load our custom modules
-import _thread
+import gettext
+import locale
 import os
 import sys
-
-# Add path to portage module if
-# missing from path (ref bug # 924100)
-PORTAGE_MOD_PATH = '/usr/lib/portage/pym'
-if PORTAGE_MOD_PATH not in sys.path:
-    sys.path.append(PORTAGE_MOD_PATH)
-#~ GENTOOLKIT_PATH = '/usr/lib/gentoolkit/pym'
-#~ if GENTOOLKIT_PATH not in sys.path:
-    #~ sys.path.append(GENTOOLKIT_PATH)
-
-#while '' in sys.path: # we don't need the cwd in the path
-#    sys.path.remove('')
-while '/usr/bin' in sys.path: # this gets added when we run /usr/bin/porthole
-    sys.path.remove('/usr/bin')
+from getopt import GetoptError, getopt
 
 APP = 'porthole'
 LOG_FILE_DIR = "/var/log/porthole"
 DB_FILE_DIR = "/var/db/porthole"
-Choices = {"portage": 'portagelib', "pkgcore": 'pkgcore_lib', "dbus": "dbus_main" }
-BACKEND = Choices["portage"]
-DATA_PATH = "/usr/share/porthole/"
+CHOICES = {"portage": 'portagelib', "pkgcore": 'pkgcore_lib', "dbus": "dbus_main"}
+# the glade, help, pixmaps, i18n... directories are installed with the modules
+DATA_PATH = os.path.dirname(os.path.abspath(__file__)) + "/"
 i18n_DIR = DATA_PATH + 'i18n'
-RUN_LOCAL = False
-DIR_LIST = [LOG_FILE_DIR, DB_FILE_DIR]
 
 
-#from thread import *
-import pwd
-import time
-
-while '/usr/bin' in sys.path: # and now importing gtk re-adds it! Grrrr, rude
-    sys.path.remove('/usr/bin')
-import gettext
-import locale
-from getopt import GetoptError, getopt
-from gettext import gettext as _
-
-# it is recommended to init threads right after importing gtk just in case
-#Gtk.threads_init()
-#Gdk.threads_init()
-
-
-def create_dir(new_dir):
-    """Creates the directory passed into it"""
-    print("STARTUP: create_dir; ", new_dir + " does not exist, creating...")
-    try:
-        os.mkdir(new_dir)
-    except OSError as xxx_todo_changeme:
-        (errnum, errmsg) = xxx_todo_changeme.args
-        print("Failed to create %s:" % new_dir, errmsg)
-
+def usage():
+    """print the command line options"""
+    tabs = "\t\t"
+    print("Usage: porthole [OPTION...]\n")
+    print("  -h, --help" + tabs + "Show this help message")
+    print("  -l, --local" + tabs +
+          "Run a local version (use modules in current directory)")
+    print("  -v, --version" + tabs + "Output version information and exit")
+    print("  -d string,")
+    print("  --debug string\tOutput debugging information to stderr (terminal)")
+    print("             " + tabs + "string, ALL = all debug text printed.  Any other string will")
+    print("             " + tabs + "print only those texts containing 'string'")
+    print("  -b, --backend [portage, pkgcore, dbus]  select one of the backends")
+    print("  -p, --pkgcore" + tabs + "Use the pkgcore (aka portage-ng, portage-3) code")
 
 def import_error(e):
-	print("*** Error loading porthole modules!\n*** If you are running a", \
-		"local (not installed in python's site-packages) version, please use the '--local'", \
-		"or '-l' flag.\n", \
-		"*** Otherwise, verify that porthole was installed correctly and", \
-		"that python's path includes the site-packages directory.\n",\
-		"If you have recently updated python, then run 'python-updater'\n")
-	print("Your sys.path: %s\n" % sys.path)
-	print("Your sys.version: %s\n" % sys.version)
-	print("Original exception was: ImportError: %s\n" % e)
-	sys.exit()
+    """print some help for a failed import and exit"""
+    sys.exit("*** Error loading porthole modules!\n"
+             "*** If you are running a local (not installed in python's site-packages) version,\n"
+             "*** please use the '--local' or '-l' flag.\n"
+             "*** Otherwise, verify that porthole, portage, PyGObject and GTK 3 are installed\n"
+             "*** for this version of python.\n"
+             "Your sys.path: %s\n"
+             "Your sys.version: %s\n"
+             "Original exception was: %s: %s" % (sys.path, sys.version, type(e).__name__, e))
 
-def local():
-    global DATA_PATH, i18n_DIR, RUN_LOCAL
-    # if opt in ("-l", "--local"):
-    # running a local version (i.e. not installed in /usr/*)
-    import os
-    print("STARTUP: local(); setting to local paths")
-    DATA_PATH = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))+"/porthole/"
-    #DATA_PATH = getcwd() + "/"
-    i18n_DIR = DATA_PATH + 'i18n'
-    RUN_LOCAL = True
-
-def set_debug(arg):
-    from porthole.utils import debug
-    debug.set_debug(True)
-    print("Debug printing is enabled = ", debug.debug, "; debug.id = ", debug.id)
-    debug.debug_target = arg
-    print(("Debug print filter set to ", debug.debug_target))
-
-def print_version():
-    # print version info
-    print("Porthole " + version)
-    sys.exit(0)
-
-def set_backend(arg):
-    if arg in choices:
-        BACKEND = choices[arg]
+def writable_dir(system_dir, name):
+    """returns system_dir if it is usable (it is created if needed), or else
+       a directory with that name in the user's ~/.porthole directory"""
+    for path in (system_dir, os.path.join(os.path.expanduser("~"), ".porthole", name)):
+        try:
+            os.makedirs(path, exist_ok=True)
+        except OSError as e:
+            error = e
+            continue
+        if os.access(path, os.W_OK):
+            break
     else:
-        useage()
+        print("Failed to create %s: %s" % (path, error), file=sys.stderr)
+    return path
 
-def insert_path():
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    print(sys.path)
-
-
-def main():
-    """start the porthole frontend"""
+def set_locale():
+    """set up the translations for both the python code and the glade files"""
     try:
-        print("STARTUP: main(); thread id = ", _thread.get_ident())
-        print("STARTUP: main(); importing config")
+        locale.setlocale(locale.LC_ALL, '')
+    except locale.Error as e:
+        print("Porthole: can not set the locale: %s" % e, file=sys.stderr)
+    gettext.bindtextdomain(APP, i18n_DIR)
+    gettext.textdomain(APP)
+    if hasattr(locale, 'bindtextdomain'):  # used by Gtk.Builder
+        locale.bindtextdomain(APP, i18n_DIR)
+        if hasattr(locale, 'bind_textdomain_codeset'):
+            locale.bind_textdomain_codeset(APP, 'UTF-8')
+
+def main(argv=None):
+    """start the porthole frontend"""
+    if argv is None:
+        argv = sys.argv[1:]
+    try:
+        opts, args = getopt(argv, 'lvd:b:hp', ["local", "version", "debug=", "backend=", "help", "pkgcore"])
+    except GetoptError as e:
+        print(e.msg, file=sys.stderr)
+        usage()
+        return 1
+    backend = "portage"
+    run_local = False
+    for opt, arg in opts:
+        if opt in ("-h", "--help"):
+            usage()
+            return 0
+        elif opt in ("-v", "--version"):
+            from porthole.version import version
+            print("Porthole " + version)
+            return 0
+        elif opt in ("-l", "--local"):
+            run_local = True
+        elif opt in ("-p", "--pkgcore"):
+            backend = "pkgcore"
+        elif opt in ("-b", "--backend"):
+            backend = arg
+        elif opt in ("-d", "--debug"):
+            from porthole.utils import debug
+            debug.set_debug(True)
+            debug.debug_target = arg
+    if backend not in CHOICES:
+        print("Unknown backend: '%s'" % backend, file=sys.stderr)
+        usage()
+        return 1
+    if backend != "portage":
+        print("The '%s' backend is not available, portage is the only working one." % backend, file=sys.stderr)
+        return 1
+
+    # this must be done before any of the modules with translated constants are imported
+    set_locale()
+    try:
+        import gi
+        gi.require_version('Gtk', '3.0')
+        gi.require_version('Gdk', '3.0')
+        gi.require_version('GdkPixbuf', '2.0')
+        gi.require_version('Pango', '1.0')
+        from gi.repository import GdkPixbuf, GLib, Gtk
+        if not Gtk.init_check(None)[0]:
+            print("Porthole: can not open the display.", file=sys.stderr)
+            return 1
+
         from porthole import config
-        print("STARTUP: config.id = ", config.id)
-        print("STARTUP: main(); importing config.preferences")
         from porthole.config import preferences
-    except ImportError as e:
+        # load prefs
+        config.Prefs = preferences.PortholePreferences([
+            ["DATA_PATH", DATA_PATH],
+            ["APP", APP],
+            ["i18n_DIR", i18n_DIR],
+            ["RUN_LOCAL", run_local],
+            ["LOG_FILE_DIR", writable_dir(LOG_FILE_DIR, "log")],
+            ["DB_FILE_DIR", writable_dir(DB_FILE_DIR, "db")],
+            ["PORTAGE", CHOICES[backend]]
+        ])
+        from porthole.mainwindow import MainWindow
+        from porthole.utils import debug
+    except (ImportError, ValueError) as e:  # gi raises a ValueError for a missing namespace
         import_error(e)
-    # load prefs
-    prefs_additions = [
-        ["DATA_PATH",DATA_PATH],
-        ["APP",APP],
-        ["i18n_DIR",i18n_DIR],
-        ["RUN_LOCAL",RUN_LOCAL],
-        ["LOG_FILE_DIR",LOG_FILE_DIR],
-        ["PORTAGE", BACKEND]
-    ]
-    print("STARTUP: main(); loading preferences")
-    config.Prefs = preferences.PortholePreferences(prefs_additions)
-    #print config.Prefs
-    print("STARTUP: main(); importing version")
-    from porthole.version import version
-    print("STARTUP: main(); importing utils")
-    from porthole.utils import debug
-    print("PORTHOLE: importing MainWindow")
-    from porthole.mainwindow import MainWindow
 
-    locale.setlocale (locale.LC_ALL, '')
-    gettext.bindtextdomain (APP, i18n_DIR)
-    gettext.textdomain (APP)
-    gettext.install(APP, i18n_DIR)
-
-    # make sure gtk lets threads run
-    #os.putenv("PYGTK_USE_GIL_STATE_API", "True")
-    Gdk.threads_init()
-
-    debug.dprint("PORTHOLE: process id = %d ****************" %os.getpid())
+    debug.dprint("PORTHOLE: process id = %d ****************" % os.getpid())
     # setup our app icon
-    myicon = GdkPixbuf.Pixbuf.new_from_file(DATA_PATH + "pixmaps/porthole-icon.png")
-    Gtk.Window.set_default_icon_list([myicon])
+    GLib.set_prgname(APP)
+    Gtk.Window.set_default_icon_list([GdkPixbuf.Pixbuf.new_from_file(DATA_PATH + "pixmaps/porthole-icon.png")])
     # load config info
     config.Config.set_path(DATA_PATH)
     config.Config.load()
-    config.Prefs.use_gladefile = "not assigned"
     # create the main window
-    myapp = MainWindow() #config.Prefs, config.Config)
+    myapp = MainWindow()  # noqa: F841 -- keep a reference to it
     # start the program loop
     Gtk.main()
     # save the prefs to disk for next time
     config.Prefs.save()
-
-# check if directory exists, if not create it
-for _dir in DIR_LIST:
-    if not os.access(_dir, os.F_OK):
-        create_dir(_dir)
+    return 0

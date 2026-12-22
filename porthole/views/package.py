@@ -27,19 +27,14 @@ import gi
 gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
 gi.require_version('Pango', '1.0')
-import os
 from gettext import gettext as _
 
-from gi.repository import Gdk, GLib, GObject, Gtk, Pango
+from gi.repository import Gdk, GLib, Gtk, Pango
 
-from porthole import backends
-
-portage_lib = backends.portage_lib
 from porthole import config, db
-from porthole.backends import utilities
+from porthole.backends import portage_lib, utilities
 from porthole.utils import debug, utils
 from porthole.views.commontreeview import CommonTreeView
-from porthole.views.helpers import *
 from porthole.views.models import MODEL_ITEM, PackageModel
 
 PACKAGES = 0
@@ -48,16 +43,15 @@ SEARCH = 2
 UPGRADABLE = 3
 DEPRECATED = 4
 SETS = 5
-BLANK = 6
-TEMP = 7
-MODEL_NAMES = ["All", "Installed", "Search", "Upgradable", "Deprecated", "Sets", "Blank", "Temp"]
+MODEL_NAMES = ["All", "Installed", "Search", "Upgradable", "Deprecated", "Sets"]
 GROUP_SELECTABLE = [UPGRADABLE, DEPRECATED , SETS]
 
 class PackageView(CommonTreeView):
     """ Self contained treeview of packages """
     def __init__(self):
         """ Initialize """
-        self.info_thread = None
+        # the source id of populate_info(), and the row to do next
+        self.info_source = None
         self.iter = None
         self.model = None
         self.current_view = None
@@ -68,21 +62,21 @@ class PackageView(CommonTreeView):
         arch = "~" + portage_lib.get_arch()
         menu = Gtk.Menu()
         menuitems = {}
-        menuitems["emerge"] = Gtk.MenuItem(_("Emerge"))
+        menuitems["emerge"] = Gtk.MenuItem(label=_("Emerge"))
         menuitems["emerge"].connect("activate", self.emerge)
-        menuitems["pretend-emerge"] = Gtk.MenuItem(_("Pretend Emerge"))
+        menuitems["pretend-emerge"] = Gtk.MenuItem(label=_("Pretend Emerge"))
         menuitems["pretend-emerge"].connect("activate", self.emerge, True, None)
-        menuitems["sudo-emerge"] = Gtk.MenuItem(_("Sudo Emerge"))
+        menuitems["sudo-emerge"] = Gtk.MenuItem(label=_("Sudo Emerge"))
         menuitems["sudo-emerge"].connect("activate", self.emerge, None, True)
-        menuitems["unmerge"] = Gtk.MenuItem(_("Unmerge"))
+        menuitems["unmerge"] = Gtk.MenuItem(label=_("Unmerge"))
         menuitems["unmerge"].connect("activate", self.unmerge)
-        menuitems["sudo-unmerge"] = Gtk.MenuItem(_("Sudo Unmerge"))
+        menuitems["sudo-unmerge"] = Gtk.MenuItem(label=_("Sudo Unmerge"))
         menuitems["sudo-unmerge"].connect("activate", self.unmerge, True)
-        menuitems["add-keyword"] = Gtk.MenuItem(_("Append with %s to package.keywords") % arch)
+        menuitems["add-keyword"] = Gtk.MenuItem(label=_("Append with %s to package.keywords") % arch)
         menuitems["add-keyword"].connect("activate", self.add_keyword)
-        menuitems["deselect_all"] = Gtk.MenuItem(_("De-Select all"))
+        menuitems["deselect_all"] = Gtk.MenuItem(label=_("De-Select all"))
         menuitems["deselect_all"].connect("activate", self.deselect_all)
-        menuitems["select_all"] = Gtk.MenuItem(_("Select all"))
+        menuitems["select_all"] = Gtk.MenuItem(label=_("Select all"))
         menuitems["select_all"].connect("activate", self.select_all)
 
         for item in list(menuitems.values()):
@@ -145,12 +139,10 @@ class PackageView(CommonTreeView):
 
         # setup the treemodels
         self.view_model = {}
-        for x in MODEL_NAMES[:-1]:
+        for x in MODEL_NAMES:
             debug.dprint("VIEWS: initializing Package view_model: " + x)
             self.view_model[x] = PackageModel()
-        self.view_model[MODEL_NAMES[TEMP]] = self.view_model[MODEL_NAMES[PACKAGES]]
         self.view_model[MODEL_NAMES[SEARCH]].size = 0
-        self.temp_view = None
         # set the view
         self.set_view(PACKAGES) # default view
 
@@ -171,10 +163,7 @@ class PackageView(CommonTreeView):
 
     def _init_view(self):
         """ Set the treeview column """
-        # stop info_thread if running
-        self.infothread_die = "Please"
-        self.model = None
-        self.iter = None
+        self.stop_info()
         # clear the columns
         self._checkbox_column.clear()
         self._column.clear()
@@ -229,6 +218,19 @@ class PackageView(CommonTreeView):
         # set the last selected to nothing
         self._last_selected = None
 
+    def stop_info(self):
+        """ Stop adding the package info if it is not finished """
+        if self.info_source:
+            GLib.source_remove(self.info_source)
+        self.info_source = None
+        self.model = None
+        self.iter = None
+
+    def clear(self):
+        """ Clear current view """
+        self.stop_info()
+        CommonTreeView.clear(self)
+
     def cell_data_func(self, column, renderer, model, iter, data):
             """function to render the package name according
                to whether it is in the world file or not"""
@@ -253,7 +255,6 @@ class PackageView(CommonTreeView):
         debug.dprint("VIEWS: Package_view._set_model(); changing to '" + MODEL_NAMES[self.current_view] + "' view model")
         self.set_model(self.view_model[MODEL_NAMES[self.current_view]])
         if self.current_view in [PACKAGES, SEARCH]:
-            #self.remove_model()
             self.popup_menuitems["deselect_all"].hide()
             self.popup_menuitems["select_all"].hide()
             #self.enable_column_sort()
@@ -302,12 +303,12 @@ class PackageView(CommonTreeView):
 
     def add_keyword(self, widget):
         arch = "~" + portage_lib.get_arch()
-        name = utils.get_treeview_selection(self, MODEL_ITEM["package"]).full_name
-        string = name + " " + arch + "\n"
-        debug.dprint("VIEWS: Package view add_keyword(); %s" %string)
+        package = utils.get_treeview_selection(self, MODEL_ITEM["package"])
+        debug.dprint("VIEWS: Package view add_keyword(); %s %s" % (package.full_name, arch))
         def callback():
+            package.update_info()
             self.mainwindow_callback("refresh", {'caller': 'VIEWS: Package view add_keyword()'})
-        db.userconfigs.set_user_config('KEYWORDS', name=name, add=arch, callback=callback)
+        db.userconfigs.set_user_config('KEYWORDS', name=package.full_name, add=arch, callback=callback)
 
     def emerge(self, widget, pretend=None, sudo=None):
         emergestring = ['emerge']
@@ -329,7 +330,9 @@ class PackageView(CommonTreeView):
         # get the selection
         package = utils.get_treeview_selection(treeview, MODEL_ITEM["package"])
         #debug.dprint("VIEWS: package = %s" % package.full_name)
-        if (not package and not self.toggle) or package.full_name == _("None"):
+        if not package or package.full_name == _("None"):
+            self.toggle = None
+            self.dopopup = False
             self.mainwindow_callback("package changed", {'package': None, 'caller': 'VIEWS: Package view _clicked()'})
             return False
         if self.toggle != None : # for upgrade view
@@ -338,14 +341,6 @@ class PackageView(CommonTreeView):
             check = not check
             self.view_model[MODEL_NAMES[self.current_view]].set_value(iter, MODEL_ITEM["checkbox"], check)
             package.is_checked = check
-            #~ if self.view_model[MODEL_NAMES[self.current_view]].get_value(iter, MODEL_ITEM["package"]) == None:
-                #~ #debug.dprint("VIEWS: _clicked(): Toggling all upgradable deps")
-                #~ # package == None for "Upgradable Dependencies" row
-                #~ # so select or deselect all deps
-                #~ iter = self.view_model[MODEL_NAMES[self.current_view]].iter_children(iter)
-                #~ while iter:
-                    #~ self.view_model[MODEL_NAMES[self.current_view]].set_value(iter, MODEL_ITEM["checkbox"], check)
-                    #~ iter = self.view_model[MODEL_NAMES[self.current_view]].iter_next(iter)
             self.dopopup = False # don't popup menu if clicked on checkbox
             self.toggle = None
             return True # we've got it sorted
@@ -400,7 +395,7 @@ class PackageView(CommonTreeView):
                     else:
                         self.popup_menuitems["sudo-emerge"].hide()
                     self.popup_menuitems["pretend-emerge"].show()
-            self.popup_menu.popup(None, None, None, self.event.button, self.event.time)
+            self.popup_menu.popup_at_pointer(self.event)
             self.dopopup = False
             self.event = None
             return True
@@ -408,15 +403,11 @@ class PackageView(CommonTreeView):
     def populate(self, packages, locate_name = None):
         """ Populate the current view with packages """
         debug.dprint("VIEWS: Populating package view")
-        debug.dprint("VIEWS: PackageView.populate(); process_id = %s" %str(os.getpid()))
+        self.stop_info()
         if not packages:
             debug.dprint("VIEWS: clearing package view model")
             self.get_model().clear()
             return
-        # ask info_thread to die, if alive
-        self.infothread_die = "Please"
-        self.model = None
-        self.iter = None
         if locate_name:
             debug.dprint("VIEWS: Selecting " + str(locate_name))
         # get the right model
@@ -438,97 +429,65 @@ class PackageView(CommonTreeView):
                 model.set_value(iter, MODEL_ITEM["package"], packages[name])
                 model.set_value(iter, MODEL_ITEM["checkbox"], (packages[name].is_checked))
                 model.set_value(iter, MODEL_ITEM["world"], (packages[name].in_world))
-                # Defer expensive is_dep_upgradable() to populate_info() via idle_add
-                # to avoid freezing the UI on large categories
+                # is_dep_upgradable() is slow, populate_info() does the text colour
                 model.set_value(iter, MODEL_ITEM["text_colour"], '')
                 # get an icon for the package
                 icon = utils.get_icon_for_package(packages[name])
-                model.set_value(iter, MODEL_ITEM["icon"],
-                                self.render_icon(icon,
-                                size = Gtk.IconSize.MENU,
-                                detail = None))
+                if icon:
+                    model.set_value(iter, MODEL_ITEM["icon"],
+                                    self.render_icon_pixbuf(icon, Gtk.IconSize.MENU))
             if locate_name:
                 if name.split('/')[-1] == locate_name:
                     locate_count += 1
                     path = model.get_path(iter)
-                    #if path:
-                        # use callback function to store the path
-                        #self.mainwindow_callback("set path", path)
         if locate_count == 1: # found unique exact result - select it
             self.set_cursor(path)
-        debug.dprint("VIEWS: starting info_thread")
-        self.infothread_die = False
-        self.get_model().set_sort_column_id(MODEL_ITEM["name"], Gtk.SortType.ASCENDING)
-        #self.disable_column_sort()
-        self.model = self.get_model()
+        model.set_sort_column_id(MODEL_ITEM["name"], Gtk.SortType.ASCENDING)
+        self.model = model
         self.iter = model.get_iter_first()
-        GLib.idle_add(self.populate_info)
+        self.info_source = GLib.idle_add(self.populate_info)
 
     def populate_info(self):
-        """ Populate the current view with package info"""
-        if self.infothread_die:
-            return False # will not be called again
-        #Gtk.threads_enter()
-        #model = self.get_model()
-        #iter = model.get_iter_first()
+        """ Add the package info to the next row of the current view,
+        returns False after the last one """
         model = self.model
         iter = self.iter
-        #Gtk.threads_leave()
-        #while iter and not (self.infothread_die):
-        if iter and not model.get_value(iter,MODEL_ITEM["name"]) == _("None"):
-            try:
-                #Gtk.threads_enter()
-                package = model.get_value(iter, MODEL_ITEM["package"])
-                # compute upgrade status (deferred from populate() to avoid freezing)
-                upgradable = package.is_dep_upgradable()
-                if upgradable == MODEL_ITEM["checkbox"]: # portage wants to upgrade
-                    model.set_value(iter, MODEL_ITEM["text_colour"], config.Prefs.views.upgradable_fg)
-                elif upgradable == -1: # portage wants to downgrade
-                    model.set_value(iter, MODEL_ITEM["text_colour"], config.Prefs.views.downgradable_fg)
-                #debug.dprint("VIEWS: populate_info(); getting latest_installed")
-                latest_installed = package.get_latest_installed()
-                #debug.dprint("VIEWS: populate_info(); latest_installed: %s, getting best_ebuild" %str(latest_installed))
-                best_ebuild = package.get_best_dep_ebuild()
-                #debug.dprint("VIEWS: populate_info(); best_dep_ebuild: %s, getting latest_ebuild" %str(best_ebuild))
-                latest_ebuild = package.get_latest_ebuild(include_masked = False)
-                #debug.dprint("VIEWS: populate_info(); latest_ebuild: %s" %str(latest_ebuild))
+        if iter:
+            package = model.get_value(iter, MODEL_ITEM["package"])
+            if package:
                 try:
-                    size = package.get_size()
-                    #debug.dprint("VIEWS: populate_info(); size = " + size)
-                    model.set_value(iter, MODEL_ITEM["size"], size) # Size
-                except:
-                    debug.dprint("VIEWS: populate_info(); Had issues getting size for '%s'" % str(package.full_name))
-                model.set_value(iter, MODEL_ITEM["installed"], portage_lib.get_version(latest_installed)) # installed
-                if best_ebuild:
-                    model.set_value(iter, MODEL_ITEM["recommended"], portage_lib.get_version(best_ebuild)) #  recommended by portage
-                    #debug.dprint("VIEWS populate_info(): got best ebuild for '%s' = %s" % (package.full_name, best_ebuild))
-                elif latest_ebuild:
-                    model.set_value(iter, MODEL_ITEM["recommended"], "(" + portage_lib.get_version(latest_ebuild) + ")") # latest
-                    #debug.dprint("VIEWS populate_info(): got latest ebuild for '%s' = %s" % (package.full_name, latest_ebuild))
-                else:
-                    model.set_value(iter, MODEL_ITEM["recommended"], "masked") # hard masked - don't display
-                    #debug.dprint("VIEWS populate_info(): got masked ebuild for '%s' = %s" % (package.full_name, "masked"))
-                try:
-                    model.set_value(iter, MODEL_ITEM["description"], package.get_properties().description) # Description
-                except:
-                    debug.dprint("VIEWS populate_info(): Failed to get item description for '%s'" % package.full_name)
-                self.iter = model.iter_next(iter)
-                #Gtk.threads_leave()
-            except Exception as e:
-                debug.dprint("VIEWS: populate_info(): Stopping due to exception '%s'" % e)
-                #self.iter = model.iter_next(iter)
-                return False # will not be called again
-                #Gtk.threads_leave()
+                    self.set_package_info(model, iter, package)
+                except Exception as e:  # e.g. an error in an ebuild, go on with the next one
+                    debug.dprint("VIEWS: populate_info(): failed for '%s': %s: %s"
+                                 % (package.full_name, type(e).__name__, e))
+            self.iter = model.iter_next(iter)
             return True # will be called again
-        #if not self.infothread_die:
-        else: # reached last iter
-            #Gtk.threads_enter()
-            self.queue_draw()
-            #debug.dprint("VIEWS: populate_info(); enabling column sort")
-            self.enable_column_sort()
-            debug.dprint("VIEWS: populate_info(); Package info populated")
-            return False # will not be called again
-            #Gtk.threads_leave()
+        # reached last iter
+        self.info_source = None
+        self.queue_draw()
+        self.enable_column_sort()
+        debug.dprint("VIEWS: populate_info(); Package info populated")
+        return False # will not be called again
+
+    def set_package_info(self, model, iter, package):
+        """ Set the info about the package in its row """
+        upgradable = package.is_dep_upgradable()
+        if upgradable == 1: # portage wants to upgrade
+            model.set_value(iter, MODEL_ITEM["text_colour"], config.Prefs.views.upgradable_fg)
+        elif upgradable == -1: # portage wants to downgrade
+            model.set_value(iter, MODEL_ITEM["text_colour"], config.Prefs.views.downgradable_fg)
+        model.set_value(iter, MODEL_ITEM["installed"], portage_lib.get_version(package.get_latest_installed()))
+        best_ebuild = package.get_best_dep_ebuild()
+        latest_ebuild = package.get_latest_ebuild(include_masked = False)
+        if best_ebuild:
+            recommended = portage_lib.get_version(best_ebuild) #  recommended by portage
+        elif latest_ebuild:
+            recommended = "(" + portage_lib.get_version(latest_ebuild) + ")" # latest
+        else:
+            recommended = "masked" # hard masked - don't display
+        model.set_value(iter, MODEL_ITEM["recommended"], recommended)
+        model.set_value(iter, MODEL_ITEM["description"], package.get_properties().description)
+        model.set_value(iter, MODEL_ITEM["size"], package.get_size())
 
     def deselect_all(self, widget):
         """upgrades view deselect all packages callback"""
@@ -546,21 +505,7 @@ class PackageView(CommonTreeView):
         if model.get_value(iter,MODEL_ITEM["name"]) != _("None"):
             model.set_value(iter, MODEL_ITEM["checkbox"], selected)
             model.get_value(iter, MODEL_ITEM["package"]).is_checked = selected
-
-    def remove_model(self): # used by upgrade reader to speed up adding to the model
-        self.view_model["Temp"] = self.get_model()
-        self.temp_view = self.current_view
-        self.set_model(self.view_model["Blank"])
-
-    def restore_model(self):
-        if self.temp_view == self.current_view: # otherwise don't worry about it
-            self.set_model(self.view_model["Temp"])
-
-    def column_clicked(self, column):
-        # This seems to be unnecessary - gtk does all the work.
-        # It would have been useful if column clicks could be escaped,
-        # But gtk seems to just ignore "return True" in this case.
-        pass
+        return False
 
     def disable_column_sort(self):
         for col in self.clickable_columns:

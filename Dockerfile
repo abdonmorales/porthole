@@ -23,6 +23,7 @@ RUN emerge --quiet --noreplace --autounmask-continue \
 RUN emerge --quiet --noreplace --autounmask-continue \
     dev-python/pygobject:3 \
     x11-libs/gtk+:3 \
+    sys-devel/gettext \
     dev-python/build \
     dev-python/pytest \
     && rm -rf /var/tmp/portage/*

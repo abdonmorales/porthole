@@ -28,6 +28,8 @@
                   <object class="GtkMenu" id="menuitem1_menu">
                     <child>
                       <object class="GtkImageMenuItem" id="emerge_package1">
+                        <property name="always-show-image">True</property>
+                        <property name="image">emerge_package1_image</property>
                         <property name="label">E_merge Package</property>
                         <property name="visible">True</property>
                         <property name="use_underline">True</property>
@@ -38,6 +40,8 @@
                     </child>
                     <child>
                       <object class="GtkImageMenuItem" id="adv_emerge_package1">
+                        <property name="always-show-image">True</property>
+                        <property name="image">adv_emerge_package1_image</property>
                         <property name="label">_Advanced Emerge Package</property>
                         <property name="visible">True</property>
                         <property name="use_underline">True</property>
@@ -48,6 +52,8 @@
                     </child>
                     <child>
                       <object class="GtkImageMenuItem" id="unmerge_package1">
+                        <property name="always-show-image">True</property>
+                        <property name="image">unmerge_package1_image</property>
                         <property name="label">U_nmerge Package</property>
                         <property name="visible">True</property>
                         <property name="use_underline">True</property>
@@ -63,6 +69,8 @@
                     </child>
                     <child>
                       <object class="GtkImageMenuItem" id="sync_tree1">
+                        <property name="always-show-image">True</property>
+                        <property name="image">sync_tree1_image</property>
                         <property name="label">S_ync Tree</property>
                         <property name="visible">True</property>
                         <property name="use_underline">True</property>
@@ -73,6 +81,8 @@
                     </child>
                     <child>
                       <object class="GtkImageMenuItem" id="upgrade_packages1">
+                        <property name="always-show-image">True</property>
+                        <property name="image">upgrade_packages1_image</property>
                         <property name="label">_Upgrade Packages</property>
                         <property name="visible">True</property>
                         <property name="use_underline">True</property>
@@ -88,6 +98,8 @@
                     </child>
                     <child>
                       <object class="GtkImageMenuItem" id="open_log">
+                        <property name="always-show-image">True</property>
+                        <property name="image">open_log_image</property>
                         <property name="label">Open Emerge _Log</property>
                         <property name="visible">True</property>
                         <property name="use_underline">True</property>
@@ -98,6 +110,8 @@
                     </child>
                     <child>
                       <object class="GtkImageMenuItem" id="run_custom">
+                        <property name="always-show-image">True</property>
+                        <property name="image">run_custom_image</property>
                         <property name="label">_Run Custom Command</property>
                         <property name="visible">True</property>
                         <property name="use_underline">True</property>
@@ -108,6 +122,8 @@
                     </child>
                     <child>
                       <object class="GtkImageMenuItem" id="reload_db">
+                        <property name="always-show-image">True</property>
+                        <property name="image">reload_db_image</property>
                         <property name="label">R_eload Database</property>
                         <property name="visible">True</property>
                         <property name="use_underline">True</property>
@@ -118,6 +134,8 @@
                     </child>
                     <child>
                       <object class="GtkImageMenuItem" id="reinit_portage">
+                        <property name="always-show-image">True</property>
+                        <property name="image">reinit_portage_image</property>
                         <property name="label" translatable="yes">Re-Initialize _Portage</property>
                         <property name="visible">True</property>
                         <property name="use_stock">False</property>
@@ -132,6 +150,7 @@
                     </child>
                     <child>
                       <object class="GtkImageMenuItem" id="quit1">
+                        <property name="always-show-image">True</property>
                         <property name="label">gtk-quit</property>
                         <property name="visible">True</property>
                         <property name="use_underline">True</property>
@@ -220,6 +239,8 @@
                     </child>
                     <child>
                       <object class="GtkImageMenuItem" id="plugin_settings">
+                        <property name="always-show-image">True</property>
+                        <property name="image">plugin_settings_image</property>
                         <property name="label" translatable="yes">Plugin _Settings</property>
                         <property name="visible">True</property>
                         <property name="use_underline">True</property>
@@ -234,6 +255,8 @@
                     </child>
                     <child>
                       <object class="GtkImageMenuItem" id="configure_porthole">
+                        <property name="always-show-image">True</property>
+                        <property name="image">configure_porthole_image</property>
                         <property name="label">_Configure Porthole</property>
                         <property name="visible">True</property>
                         <property name="use_underline">True</property>
@@ -254,6 +277,8 @@
                   <object class="GtkMenu" id="menuitem4_menu">
                     <child>
                       <object class="GtkImageMenuItem" id="contents2">
+                        <property name="always-show-image">True</property>
+                        <property name="image">contents2_image</property>
                         <property name="label">_Contents</property>
                         <property name="visible">True</property>
                         <property name="use_underline">True</property>
@@ -264,6 +289,7 @@
                     </child>
                     <child>
                       <object class="GtkImageMenuItem" id="about1">
+                        <property name="always-show-image">True</property>
                         <property name="label">gtk-about</property>
                         <property name="visible">True</property>
                         <property name="use_underline">True</property>
@@ -284,7 +310,7 @@
           </packing>
         </child>
         <child>
-          <object class="GtkHandleBox" id="handlebox1">
+          <object class="GtkBox" id="toolbar_box">
             <property name="visible">True</property>
             <child>
               <object class="GtkToolbar" id="toolbar">
@@ -409,6 +435,10 @@
                   </packing>
                 </child>
               </object>
+              <packing>
+                <property name="expand">True</property>
+                <property name="fill">True</property>
+              </packing>
             </child>
           </object>
           <packing>
@@ -439,6 +469,12 @@
               <object class="GtkComboBox" id="view_filter">
                 <property name="visible">True</property>
                 <signal name="changed" handler="view_filter_changed"/>
+                <child>
+                  <object class="GtkCellRendererText" id="view_filter_text"/>
+                  <attributes>
+                    <attribute name="text">0</attribute>
+                  </attributes>
+                </child>
               </object>
               <packing>
                 <property name="expand">False</property>
@@ -486,6 +522,7 @@
                 <signal name="activate" handler="on_search_entry_activate"/>
               </object>
               <packing>
+                <property name="expand">True</property>
                 <property name="padding">2</property>
                 <property name="position">4</property>
               </packing>
@@ -727,6 +764,7 @@
                 <property name="width_request">100</property>
                 <property name="visible">True</property>
                 <property name="pulse_step">0.10000000149</property>
+                <property name="show_text">True</property>
               </object>
               <packing>
                 <property name="expand">False</property>
@@ -777,6 +815,7 @@
                 <property name="visible">True</property>
               </object>
               <packing>
+                <property name="expand">True</property>
                 <property name="position">2</property>
               </packing>
             </child>
@@ -818,12 +857,13 @@
                       <object class="GtkMenu" id="menuitem4_menu">
                         <child>
                           <object class="GtkImageMenuItem" id="resume">
+                            <property name="always-show-image">True</property>
+                            <property name="image">resume_image</property>
                             <property name="label" translatable="yes">_Resume</property>
                             <property name="visible">True</property>
                             <property name="sensitive">False</property>
                             <property name="use_underline">True</property>
                             <property name="use_stock">False</property>
-                            <signal name="activate" handler="on_resume1_activate"/>
                             <child type="submenu">
                               <object class="GtkMenu" id="resume_menu">
                                 <child>
@@ -861,6 +901,8 @@
                         </child>
                         <child>
                           <object class="GtkImageMenuItem" id="kill_process1">
+                            <property name="always-show-image">True</property>
+                            <property name="image">kill_process1_image</property>
                             <property name="label" translatable="yes">_Kill Process</property>
                             <property name="visible">True</property>
                             <property name="use_underline">True</property>
@@ -875,6 +917,8 @@
                         </child>
                         <child>
                           <object class="GtkImageMenuItem" id="save1">
+                            <property name="always-show-image">True</property>
+                            <property name="image">save1_image</property>
                             <property name="label" translatable="yes">Save _Log</property>
                             <property name="visible">True</property>
                             <property name="use_underline">True</property>
@@ -884,6 +928,8 @@
                         </child>
                         <child>
                           <object class="GtkImageMenuItem" id="save_as">
+                            <property name="always-show-image">True</property>
+                            <property name="image">save_as_image</property>
                             <property name="label" translatable="yes">Save Log _As</property>
                             <property name="visible">True</property>
                             <property name="use_underline">True</property>
@@ -893,6 +939,8 @@
                         </child>
                         <child>
                           <object class="GtkImageMenuItem" id="open">
+                            <property name="always-show-image">True</property>
+                            <property name="image">open_image</property>
                             <property name="label" translatable="yes">_Open Log</property>
                             <property name="visible">True</property>
                             <property name="use_underline">True</property>
@@ -907,6 +955,8 @@
                         </child>
                         <child>
                           <object class="GtkImageMenuItem" id="close_window1">
+                            <property name="always-show-image">True</property>
+                            <property name="image">close_window1_image</property>
                             <property name="label" translatable="yes">_Close Window</property>
                             <property name="visible">True</property>
                             <property name="use_stock">False</property>
@@ -926,6 +976,7 @@
                       <object class="GtkMenu" id="menuitem5_menu">
                         <child>
                           <object class="GtkImageMenuItem" id="copy2">
+                            <property name="always-show-image">True</property>
                             <property name="label">gtk-copy</property>
                             <property name="visible">True</property>
                             <property name="use_underline">True</property>
@@ -941,6 +992,7 @@
                         </child>
                         <child>
                           <object class="GtkImageMenuItem" id="clear2">
+                            <property name="always-show-image">True</property>
                             <property name="label">gtk-clear</property>
                             <property name="visible">True</property>
                             <property name="use_underline">True</property>
@@ -967,6 +1019,7 @@
                         </child>
                         <child>
                           <object class="GtkImageMenuItem" id="pause">
+                            <property name="always-show-image">True</property>
                             <property name="label">gtk-media-pause</property>
                             <property name="visible">True</property>
                             <property name="tooltip-text" translatable="yes">Temporarily stop any remaining processes from starting</property>
@@ -977,6 +1030,8 @@
                         </child>
                         <child>
                           <object class="GtkImageMenuItem" id="resume_queue">
+                            <property name="always-show-image">True</property>
+                            <property name="image">resume_queue_image</property>
                             <property name="label" translatable="yes">Re_sume</property>
                             <property name="visible">True</property>
                             <property name="tooltip-text" translatable="yes">Resume the queue processes remaining</property>
@@ -987,6 +1042,8 @@
                         </child>
                         <child>
                           <object class="GtkImageMenuItem" id="timer">
+                            <property name="always-show-image">True</property>
+                            <property name="image">timer_image</property>
                             <property name="label" translatable="yes">Ti_mer</property>
                             <property name="visible">True</property>
                             <property name="use_underline">True</property>
@@ -1001,6 +1058,8 @@
                         </child>
                         <child>
                           <object class="GtkImageMenuItem" id="move_top">
+                            <property name="always-show-image">True</property>
+                            <property name="image">move_top_image</property>
                             <property name="label" translatable="yes">Move _Top</property>
                             <property name="visible">True</property>
                             <property name="tooltip-text" translatable="yes">Moves the selected process to start next</property>
@@ -1011,6 +1070,8 @@
                         </child>
                         <child>
                           <object class="GtkImageMenuItem" id="move_up1">
+                            <property name="always-show-image">True</property>
+                            <property name="image">move_up1_image</property>
                             <property name="label" translatable="yes">Move _Up</property>
                             <property name="visible">True</property>
                             <property name="sensitive">False</property>
@@ -1021,6 +1082,8 @@
                         </child>
                         <child>
                           <object class="GtkImageMenuItem" id="move_down1">
+                            <property name="always-show-image">True</property>
+                            <property name="image">move_down1_image</property>
                             <property name="label" translatable="yes">Move _Down</property>
                             <property name="visible">True</property>
                             <property name="sensitive">False</property>
@@ -1031,6 +1094,8 @@
                         </child>
                         <child>
                           <object class="GtkImageMenuItem" id="move_bottom">
+                            <property name="always-show-image">True</property>
+                            <property name="image">move_bottom_image</property>
                             <property name="label" translatable="yes">Move _Bottom</property>
                             <property name="visible">True</property>
                             <property name="tooltip-text" translatable="yes">Moves the selected process to the end of the queue</property>
@@ -1046,6 +1111,7 @@
                         </child>
                         <child>
                           <object class="GtkImageMenuItem" id="remove1">
+                            <property name="always-show-image">True</property>
                             <property name="label">gtk-remove</property>
                             <property name="visible">True</property>
                             <property name="sensitive">False</property>
@@ -1057,6 +1123,7 @@
                         </child>
                         <child>
                           <object class="GtkImageMenuItem" id="clear_queue">
+                            <property name="always-show-image">True</property>
                             <property name="label">gtk-clear</property>
                             <property name="visible">True</property>
                             <property name="tooltip-text" translatable="yes">Clears the entire queue</property>
@@ -1071,6 +1138,7 @@
                 </child>
               </object>
               <packing>
+                <property name="expand">True</property>
                 <property name="position">0</property>
               </packing>
             </child>
@@ -1138,6 +1206,7 @@
                             <property name="label" translatable="yes">Process</property>
                           </object>
                           <packing>
+                            <property name="expand">True</property>
                             <property name="fill">False</property>
                             <property name="position">1</property>
                           </packing>
@@ -1194,6 +1263,7 @@
                             <property name="label" translatable="yes">Warnings! </property>
                           </object>
                           <packing>
+                            <property name="expand">True</property>
                             <property name="fill">False</property>
                             <property name="position">1</property>
                           </packing>
@@ -1251,6 +1321,7 @@
                             <property name="label" translatable="yes">Cautions </property>
                           </object>
                           <packing>
+                            <property name="expand">True</property>
                             <property name="fill">False</property>
                             <property name="position">1</property>
                           </packing>
@@ -1308,6 +1379,7 @@
                             <property name="label" translatable="yes">Information </property>
                           </object>
                           <packing>
+                            <property name="expand">True</property>
                             <property name="fill">False</property>
                             <property name="position">1</property>
                           </packing>
@@ -1359,6 +1431,7 @@
                             <property name="label" translatable="yes">Emerge Queue</property>
                           </object>
                           <packing>
+                            <property name="expand">True</property>
                             <property name="fill">False</property>
                             <property name="position">1</property>
                           </packing>
@@ -1375,6 +1448,7 @@
             </child>
           </object>
           <packing>
+            <property name="expand">True</property>
             <property name="position">1</property>
           </packing>
         </child>
@@ -1499,6 +1573,7 @@
                 <property name="visible">True</property>
               </object>
               <packing>
+                <property name="expand">True</property>
                 <property name="position">4</property>
               </packing>
             </child>
@@ -1533,6 +1608,7 @@
                 <property name="label" translatable="yes">Please Enter Command to Execute</property>
               </object>
               <packing>
+                <property name="expand">True</property>
                 <property name="fill">False</property>
                 <property name="position">0</property>
               </packing>
@@ -1567,11 +1643,13 @@
                 <signal name="changed" handler="on_comboboxentry1_changed"/>
               </object>
               <packing>
+                <property name="expand">True</property>
                 <property name="position">1</property>
               </packing>
             </child>
           </object>
           <packing>
+            <property name="expand">True</property>
             <property name="fill">False</property>
             <property name="position">3</property>
           </packing>
@@ -1764,6 +1842,7 @@
                     </child>
                   </object>
                   <packing>
+                    <property name="expand">True</property>
                     <property name="position">1</property>
                   </packing>
                 </child>
@@ -1775,6 +1854,7 @@
             </child>
           </object>
           <packing>
+            <property name="expand">True</property>
             <property name="position">2</property>
           </packing>
         </child>
@@ -1822,5 +1902,122 @@
         </child>
       </object>
     </child>
+  </object>
+  <object class="GtkImage" id="emerge_package1_image">
+    <property name="visible">True</property>
+    <property name="stock">gtk-add</property>
+    <property name="icon-size">1</property>
+  </object>
+  <object class="GtkImage" id="adv_emerge_package1_image">
+    <property name="visible">True</property>
+    <property name="stock">gtk-preferences</property>
+    <property name="icon-size">1</property>
+  </object>
+  <object class="GtkImage" id="unmerge_package1_image">
+    <property name="visible">True</property>
+    <property name="stock">gtk-remove</property>
+    <property name="icon-size">1</property>
+  </object>
+  <object class="GtkImage" id="sync_tree1_image">
+    <property name="visible">True</property>
+    <property name="stock">gtk-refresh</property>
+    <property name="icon-size">1</property>
+  </object>
+  <object class="GtkImage" id="upgrade_packages1_image">
+    <property name="visible">True</property>
+    <property name="stock">gtk-go-forward</property>
+    <property name="icon-size">1</property>
+  </object>
+  <object class="GtkImage" id="open_log_image">
+    <property name="visible">True</property>
+    <property name="stock">gtk-open</property>
+    <property name="icon-size">1</property>
+  </object>
+  <object class="GtkImage" id="run_custom_image">
+    <property name="visible">True</property>
+    <property name="stock">gtk-execute</property>
+    <property name="icon-size">1</property>
+  </object>
+  <object class="GtkImage" id="reload_db_image">
+    <property name="visible">True</property>
+    <property name="stock">gtk-justify-fill</property>
+  </object>
+  <object class="GtkImage" id="reinit_portage_image">
+    <property name="visible">True</property>
+    <property name="stock">gtk-redo</property>
+    <property name="icon-size">1</property>
+  </object>
+  <object class="GtkImage" id="plugin_settings_image">
+    <property name="visible">True</property>
+    <property name="stock">gtk-disconnect</property>
+    <property name="icon-size">1</property>
+  </object>
+  <object class="GtkImage" id="configure_porthole_image">
+    <property name="visible">True</property>
+    <property name="stock">gtk-preferences</property>
+    <property name="icon-size">1</property>
+  </object>
+  <object class="GtkImage" id="contents2_image">
+    <property name="visible">True</property>
+    <property name="stock">gtk-help</property>
+  </object>
+  <object class="GtkImage" id="resume_image">
+    <property name="visible">True</property>
+    <property name="stock">gtk-refresh</property>
+    <property name="icon-size">1</property>
+  </object>
+  <object class="GtkImage" id="kill_process1_image">
+    <property name="visible">True</property>
+    <property name="stock">gtk-stop</property>
+    <property name="icon-size">1</property>
+  </object>
+  <object class="GtkImage" id="save1_image">
+    <property name="visible">True</property>
+    <property name="stock">gtk-save</property>
+    <property name="icon-size">1</property>
+  </object>
+  <object class="GtkImage" id="save_as_image">
+    <property name="visible">True</property>
+    <property name="stock">gtk-save-as</property>
+    <property name="icon-size">1</property>
+  </object>
+  <object class="GtkImage" id="open_image">
+    <property name="visible">True</property>
+    <property name="stock">gtk-open</property>
+    <property name="icon-size">1</property>
+  </object>
+  <object class="GtkImage" id="close_window1_image">
+    <property name="visible">True</property>
+    <property name="stock">gtk-close</property>
+    <property name="icon-size">1</property>
+  </object>
+  <object class="GtkImage" id="resume_queue_image">
+    <property name="visible">True</property>
+    <property name="stock">gtk-media-play</property>
+    <property name="icon-size">1</property>
+  </object>
+  <object class="GtkImage" id="timer_image">
+    <property name="visible">True</property>
+    <property name="pixbuf">../pixmaps/porthole-clock-20x20.png</property>
+  </object>
+  <object class="GtkImage" id="move_top_image">
+    <property name="visible">True</property>
+    <property name="stock">gtk-goto-top</property>
+    <property name="icon-size">1</property>
+  </object>
+  <object class="GtkImage" id="move_up1_image">
+    <property name="visible">True</property>
+    <property name="stock">gtk-go-up</property>
+    <property name="icon-size">1</property>
+  </object>
+  <object class="GtkImage" id="move_down1_image">
+    <property name="visible">True</property>
+    <property name="stock">gtk-go-down</property>
+    <property name="icon-size">1</property>
+  </object>
+  <object class="GtkImage" id="move_bottom_image">
+    <property name="visible">True</property>
+    <property name="stock">gtk-goto-bottom</property>
+    <property name="icon-size">1</property>
   </object>
 </interface>

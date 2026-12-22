@@ -21,15 +21,10 @@
     Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 '''
 
-import _thread
 import os
-import threading
-import time
 from gettext import gettext as _
-from sys import stderr
 
 from porthole import backends
-from porthole.sterminal import SimpleTerminal
 from porthole.utils import debug
 
 portage_lib = backends.portage_lib
@@ -62,15 +57,10 @@ class UpgradableListReader(CommonReader):
         self.pkg_count = {}
         self.count = 0
         self.pkg_dict_total = 0
-        # command lifted fom emwrap and emwrap.sh
-        self.system_cmd = r"emerge -ep --nocolor --nospinner system | cut -s -f2 -d ']'| cut -f1 -d '[' | sed 's/^[ ]\+//' | sed 's/[ ].*$//'"
-        #self.start = self.run
 
     def run( self ):
         """fill upgrade tree"""
         debug.dprint("READERS: UpgradableListReader(); process id = %d *******************" %os.getpid())
-        print("READERS: UpgradableListReader(); threading.enumerate() = ",threading.enumerate(), file=stderr)
-        print("READERS: UpgradableListReader(); this thread is :", _thread.get_ident(), ' current thread ', threading.currentThread(), file=stderr)
         self.get_system_list()
         self.get_sets()
         for key in self.cat_order:
@@ -81,7 +71,9 @@ class UpgradableListReader(CommonReader):
         for cat, packages in self.installed_items:
             for name, package in list(packages.items()):
                 self.count += 1
-                if self.cancelled: self.done = True; return
+                if self.cancelled:
+                    self.done = True
+                    return
                 upgradable = package.is_upgradable()
                 # if upgradable: # is_upgradable() = 1 for upgrade, -1 for downgrade
                 if upgradable == 1 or upgradable == -1:
@@ -103,29 +95,11 @@ class UpgradableListReader(CommonReader):
         self.done = True
         return
 
-
-
-    def get_system_list( self, emptytree = False ):
+    def get_system_list( self ):
         debug.dprint("READERS: UpgradableListReader; getting system package list")
-        if emptytree:
-            self.terminal = SimpleTerminal(self.system_cmd, need_output=True,  dprint_output='', callback=None)
-            self.terminal._run()
-            debug.dprint("READERS: UpgradableListReader; waiting for an 'emerge -ep system'...")
-            while self.terminal.reader.process_running:
-                time.sleep(0.10)
-            self.categories[_("System")] = self.make_list(self.terminal.reader.string)
-        else:
-            self.categories[_("System")] = portage_lib.get_system_pkgs()
+        self.categories[_("System")] = portage_lib.get_system_pkgs()
         self.progress = 2
         debug.dprint("READERS: UpgradableListReader; new system pkg list %s" %str(self.categories[_("System")]))
-
-    def make_list(self, from_string):
-        """parse terminal output and return a list"""
-        list1 = from_string.split('\n')
-        list2 = []
-        for pkg in list1:
-            list2.append(portage_lib.get_full_name(pkg.rstrip("\r")))
-        return list2
 
     def get_sets( self):
         """Get any package lists stored in the /etc/portage/sets directory
@@ -137,4 +111,3 @@ class UpgradableListReader(CommonReader):
             sets_list.append(_("Sets")+"-"+name)
         self.cat_order = [_("System")] + sets_list + [_("World"), _("Dependencies")]
         return #sets_lists
-

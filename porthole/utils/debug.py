@@ -22,58 +22,30 @@
     Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 '''
 
-import datetime
-
-id = datetime.datetime.now().microsecond
-print("DEBUG: id initialized to ", id)
-
-import errno
-import os
-import pickle
-import pwd
-import string
-
-#import re
 from sys import stderr
 
 
 def __dummy(*args):
     pass
 
-global dprint, dsave, debug, debug_target
 
-# initially set debug to false
 debug = False
 debug_target = "ALL"
 
-
-# initialize to dummy functions
+# this is replaced by set_debug(), so always call it as debug.dprint()
 dprint = __dummy
-dsave = __dummy
 
 def set_debug(mode):
-    global debug, dprint, dsave
+    """Turn the debug output on or off"""
+    global debug, dprint
     if mode:
         dprint = _dprint
-        dsave = _dsave
     else:
         dprint = __dummy
-        dsave = __dummy
     debug = mode
 
 def _dprint(message):
-	"""Print debug message if debug is true."""
-	#print >>stderr, message
-	if debug_target == "ALL" or debug_target in message:
-		print(message, file=stderr)
-	#else:
-	#    print >>stderr, "message filtered"
-
-def _dsave(name, item = None):
-	"""saves 'item' to file 'name' if debug is true"""
-	_dprint("UTILS: dsave() Pickling 'item' to file: %s" %name)
-	# get home directory
-	home = pwd.getpwuid(os.getuid())[5]
-	# pickle it baby, yeah!
-	pickle.dump(item, open(home + "/.porthole/" + name, "wb"))
-
+    """Print debug message if debug is true."""
+    message = str(message)
+    if debug_target == "ALL" or debug_target in message:
+        print(message, file=stderr)

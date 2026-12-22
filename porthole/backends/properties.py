@@ -22,22 +22,16 @@
     Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 '''
 
-import datetime
-
-id = datetime.datetime.now().microsecond
-print("PROPERTIES: id initialized to ", id)
-
-
 class Properties:
     """Contains all variables in an ebuild."""
-    def __init__(self, dict = None):
-        self.__dict = dict
-        #dprint("PORTAGELIB: Properties=")
-        #dprint(dict)
+    def __init__(self, values = None):
+        self._values = values or {}
 
     def __getattr__(self, name):
-        try: return self.__dict[name]
-        except: return ''
+        """return an empty string for variables that are not set"""
+        if name.startswith('_'):
+            raise AttributeError(name)
+        return self._values.get(name, '')
 
     def get_slot(self):
         """Return ebuild slot"""

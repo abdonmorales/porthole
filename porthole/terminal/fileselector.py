@@ -32,30 +32,29 @@
 
 import os
 
-import gi
-
-gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk
 
 
 class FileSel:
-    """File selection dialog using Gtk.FileChooserDialog (replaces removed Gtk.FileSelection)."""
+    """File selection dialog"""
     def __init__(self, title):
         self.title = title
-        self.result = False
 
-    def run(self, parent, start_file, func):
-        dialog = Gtk.FileChooserDialog(
-            title=self.title,
-            parent=parent,
-            action=Gtk.FileChooserAction.SAVE,
-        )
+    def run(self, parent, start_file, func, action=Gtk.FileChooserAction.SAVE, pattern=None):
+        """Show the dialog until it is cancelled or func(filename) returns True.
+           returns True if a file was selected."""
+        dialog = Gtk.FileChooserDialog(title=self.title, transient_for=parent, modal=True, action=action)
         dialog.add_buttons(
-            "Cancel", Gtk.ResponseType.CANCEL,
-            "OK", Gtk.ResponseType.OK,
+            "gtk-cancel", Gtk.ResponseType.CANCEL,
+            "gtk-ok", Gtk.ResponseType.OK,
         )
-        dialog.set_modal(True)
-
+        dialog.set_default_response(Gtk.ResponseType.OK)
+        if pattern:
+            for name in (pattern, "*"):
+                file_filter = Gtk.FileFilter()
+                file_filter.set_name(name)
+                file_filter.add_pattern(name)
+                dialog.add_filter(file_filter)
         if start_file:
             if os.path.isdir(start_file):
                 dialog.set_current_folder(start_file)
@@ -63,15 +62,15 @@ class FileSel:
                 folder = os.path.dirname(start_file)
                 if folder:
                     dialog.set_current_folder(folder)
-                dialog.set_current_name(os.path.basename(start_file))
-
-        response = dialog.run()
-        if response == Gtk.ResponseType.OK:
-            filename = dialog.get_filename()
+                if action == Gtk.FileChooserAction.SAVE:
+                    dialog.set_current_name(os.path.basename(start_file))
+        try:
+            while dialog.run() == Gtk.ResponseType.OK:
+                filename = dialog.get_filename()
+                if filename:
+                    dialog.hide()
+                    if func(filename):
+                        return True
+            return False
+        finally:
             dialog.destroy()
-            if func(filename):
-                self.result = True
-        else:
-            dialog.destroy()
-
-        return self.result

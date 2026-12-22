@@ -25,12 +25,12 @@ from gettext import gettext as _
 
 from porthole.sterminal import SimpleTerminal
 from porthole.utils import debug
-from porthole.utils.utils import is_root
+from porthole.utils.utils import is_root, su_command
 
 app = None
 manager = None
-menuitem1 = False
-menuitem2 = False
+menuitem1 = None
+menuitem2 = None
 plugin_name = "PROFUSE: __init__; "
 desc = _("Edit USE Variables settings using the Profuse editor")
 command = "/usr/bin/profuse"
@@ -38,15 +38,8 @@ initialized = False
 enabled = False
 is_installed = os.path.exists(command)
 debug.dprint(plugin_name + " comand: '%s' found = %s." %(command,is_installed))
-## The next variable should be set to False if the porthole preferences are not needed
-#need_prefs = False
-need_prefs = True ## then import them from Config
-
-if need_prefs:
-    from porthole import config
-
 def new_instance(my_manager):
-    global  manager, initialized, is_installed
+    global manager, initialized
     if not is_installed:
         debug.dprint(plugin_name + " new_instance: unable to fully initialze: '%s' not found" %command)
         #return False
@@ -56,22 +49,22 @@ def new_instance(my_manager):
     return True
 
 def destroy_instance( ):
-    global manager, initialized
-    if initialized == True:
-        disable_plugin()
-    manager.del_menuitem(menuitem)
+    global initialized
+    disable_plugin()
     initialized = False
     debug.dprint(plugin_name + " destroy_instance: destroyed")
     return True
 
 def enable_plugin():
-    global menuitem1, menuitem2, enabled, initialized
+    global menuitem1, menuitem2, enabled
     if initialized == False:
         debug.dprint(plugin_name + " enable_plugin: not initialized!")
         return False
     elif not is_installed:
         debug.dprint(plugin_name + " enable_plugin: target command not installed.")
         return False
+    elif enabled:
+        return True
     debug.dprint(plugin_name + " enable_plugin: generating new menuitem")
     if is_root():
         menuitem1 = manager.new_menuitem(_("Profuse (root mode)"))
@@ -88,31 +81,27 @@ def enable_plugin():
     return True
 
 def disable_plugin():
-    global manager, enabled
-    if initialized == False:
-        return
-    if is_root():
-        manager.del_menuitem(menuitem1)
-    else:
-        manager.del_menuitem(menuitem1)
-        manager.del_menuitem(menuitem2)
+    global menuitem1, menuitem2, enabled
+    for menuitem in (menuitem1, menuitem2):
+        if menuitem:
+            manager.del_menuitem(menuitem)
+    menuitem1 = menuitem2 = None
     enabled = False
 
 event_table = {
-	"load" : new_instance,
-	"reload" : new_instance,
-	"unload" : destroy_instance,
-	"enable" : enable_plugin,
-	"disable" : disable_plugin
+    "load" : new_instance,
+    "reload" : new_instance,
+    "unload" : destroy_instance,
+    "enable" : enable_plugin,
+    "disable" : disable_plugin
 }
 
 def run_as_root(*args):
-	global app, command, prefs
-	app = SimpleTerminal(config.Prefs.globals.su + ' ' + command, False)
-	app._run()
+    global app
+    app = SimpleTerminal(su_command([command]), False)
+    app._run()
 
 def run_as_user(*args):
-	global app, command
-	app = SimpleTerminal(command, False)
-	app._run()
-
+    global app
+    app = SimpleTerminal(command, False)
+    app._run()

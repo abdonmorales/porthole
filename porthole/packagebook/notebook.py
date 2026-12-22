@@ -25,41 +25,23 @@
 import gi
 
 gi.require_version('Gtk', '3.0')
-gi.require_version('Pango', '1.0')
-import os
-import re
-import sys
-import threading  #, types
 from gettext import gettext as _
 
-from gi.repository import GLib, GObject, Gtk, Pango
+from gi.repository import Gtk
 
-from porthole import backends
-from porthole.utils import debug
-
-portage_lib = backends.portage_lib
-#World = portage_lib.settings.get_world()
-from porthole import config
-from porthole.backends.version_sort import ver_match
-from porthole.loaders.loaders import *
-from porthole.packagebook.depends import DependsTree
+from porthole.loaders.loaders import load_installed_files, load_textfile
 from porthole.packagebook.summary import Summary
-from porthole.plugin import PluginGUI, PluginManager
+from porthole.utils import debug
 from porthole.utils.dispatcher import Dispatcher
-from porthole.views.commontreeview import CommonTreeView
+from porthole.utils.glade import load_glade
 from porthole.views.depends import DependsView
-
-#from timeit import Timer
-
-
-ON = True
-OFF = False
 
 
 class PackageNotebook:
     """Contains all functions for managing a packages detailed views"""
 
-    def __init__( self,  wtree, callbacks, plugin_package_tabs, parent_name = '', parent_tree = []):
+    def __init__( self,  wtree, callbacks, plugin_package_tabs, parent_name = '', parent_tree = ()):
+        self.package = None
         self.wtree = wtree
         self.callbacks = callbacks
         self.plugin_package_tabs = plugin_package_tabs
@@ -71,12 +53,12 @@ class PackageNotebook:
         # summary view
         scroller = self.wtree.get_object("summary_text_scrolled_window")
         self.summary = Summary(Dispatcher(self.callbacks["action_callback"]), self.callbacks["re_init_portage"])
-        result = scroller.add(self.summary)
+        scroller.add(self.summary)
         self.summary.show()
         # setup the dependency treeview
-        self.deps_view = DependsView(self.new_notebook, parent_name, parent_tree, Dispatcher(self.callbacks["action_callback"]))
+        self.deps_view = DependsView(self.new_notebook, parent_name, list(parent_tree), Dispatcher(self.callbacks["action_callback"]))
         self.dep_window = {'window': None, 'notebook': None, 'callback': None, 'label': None, 'tooltip': None, 'tree': '', 'depth': 0}
-        result = self.wtree.get_object("dependencies_scrolled_window").add(self.deps_view)
+        self.wtree.get_object("dependencies_scrolled_window").add(self.deps_view)
         self.notebook.connect("switch-page", self.notebook_changed)
         self.reset_tabs()
 
@@ -97,6 +79,8 @@ class PackageNotebook:
     def notebook_changed(self, widget, pointer, index):
         """Catch when the user changes the notebook"""
         package = self.package
+        if not package: # nothing is selected
+            return
         debug.dprint("PackageNotebook notebook_changed(); self.summary.ebuild " +self.summary.ebuild +
                                     " self.loaded_version['deps'] : " + str(self.loaded_version["deps"]))
         if index == 1:
@@ -120,7 +104,6 @@ class PackageNotebook:
         elif index == 4:
             debug.dprint("PackageNotebook notebook_changed(); self.summary.ebuild = " + str(self.summary.ebuild))
             if not self.loaded["ebuild"] or self.loaded_version["ebuild"] != self.summary.ebuild:
-                #load_textfile(self.ebuild, package, "best_ebuild")
                 load_textfile(self.ebuild, package, "version_ebuild", self.summary.ebuild)
                 self.loaded["ebuild"] = True
                 self.loaded_version["ebuild"] = self.summary.ebuild
@@ -133,6 +116,7 @@ class PackageNotebook:
     def clear_notebook(self):
         """ Clear all notebook tabs & disable them """
         debug.dprint("PackageNotebook clear_notebook()")
+        self.package = None
         self.summary.update_package_info(None)
         self.deps_view.clear()
         self.changelog.set_text('')
@@ -148,31 +132,25 @@ class PackageNotebook:
         if not self.dep_window["window"]:
             self.dep_window['window'] = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
             #self.dep_window['depth'] += 1 # increase the depth number since it is a new window
-            v_box = Gtk.Box()
+            v_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
             h_box = Gtk.Box()
-            label1 = Gtk.Label(_("Viewing Dependency of: "))
+            label1 = Gtk.Label(label=_("Viewing Dependency of: "))
             h_box.pack_start(label1, False, False, 0)
             self.dep_window['label'] = Gtk.Label()
-            h_box.pack_start(self.dep_window['label'], expand=False, fill=False)
-            label2 = Gtk.Label('')
-            h_box.pack_start(label2, expand=True, fill=True)
+            h_box.pack_start(self.dep_window['label'], False, False, 0)
+            label2 = Gtk.Label(label='')
+            h_box.pack_start(label2, True, True, 0)
             v_box.pack_start(h_box, False, False,3)
             self.dep_window['label'].set_has_tooltip(True)
             self.dep_window['label'].set_tooltip_text('')
-            gladefile = config.Prefs.DATA_PATH + config.Prefs.use_gladefile
-            self.deptree = Gtk.Builder()
-
-            self.deptree.set_translation_domain(config.Prefs.APP)
-
-            self.deptree.add_objects_from_file(gladefile, ["notebook"])
+            self.deptree = load_glade("porthole.glade", "notebook")
             self.dep_window["notebook"] = PackageNotebook(self.deptree, self.callbacks, self.plugin_package_tabs, parent_name, parent_tree[:])
-            v_box.pack_start(self.dep_window["notebook"].notebook)
+            v_box.pack_start(self.dep_window["notebook"].notebook, True, True, 0)
             self.dep_window["window"].add(v_box)
             self.dep_window["window"].connect("destroy", self.close_window)
             self.dep_window["window"].resize(600, 400)
             self.dep_window["window"].show_all()
-            debug.dprint("********** PackageNotebook: new_notebook(); DependsView: do_dep_window() new dep_window{'window', 'notebook', 'depth'}" + \
-                                    str(self.dep_window["window"]) +str(self.dep_window["notebook"])) # +str(self.dep_window['depth']))
+            debug.dprint("PackageNotebook: new_notebook(); created a new dep_window")
         return self.dep_window
 
     def close_window(self, *widget):
@@ -191,11 +169,9 @@ class PackageNotebook:
             self.dep_window['tree'] = None
 
     def set_new_parent(self, name):
+        """the package of the parent notebook changed, the dependency that is
+        shown here no longer belongs to it"""
+        debug.dprint("PackageNotebook set_new_parent(); " + name)
+        self.notebook.set_sensitive(False)
         if self.dep_window["notebook"] != None:
-            self.dep_window["notebook"].set_new_parent(package.full_name)
-            self.dep_window["notebook"].notebook.set_sensitive(False)
-            self.dep_window["tree"] = self.dep_window["tree"][:-1]
-            self.dep_window.deps_view.parent_tree = self.dep_window.deps_view.parent_tree[:-1]
-            self.dep_window.deps_view.set_label(name)
-
-
+            self.dep_window["notebook"].set_new_parent(name)

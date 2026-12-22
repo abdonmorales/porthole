@@ -22,37 +22,21 @@
     Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 '''
 
-import gi
-
-gi.require_version('Gtk', '3.0')
-gi.require_version('Pango', '1.0')
-import os
-import threading
-from gettext import gettext as _
-
-from gi.repository import GLib, GObject, Gtk, Pango
-
-from porthole.packagebook.depends import DependsTree
-from porthole.utils import utils
-
-#from porthole.utils import debug
-from porthole.views.helpers import *
 
 
 def size_sort_func(treemodel, iter1, iter2):
     """Sorts by download size"""
-    text1 = treemodel.get_value(iter1, 6)
-    text2 = treemodel.get_value(iter2, 6)
-    try: size1 = int(text1[:-3].replace(',', ''))
-    except:
-        try: size2 = int(text2[:-3].replace(',', ''))
-        except: return 0
-        return 1
-    try: size2 = int(text2[:-3].replace(',', ''))
-    except: return -1
-    if size2 > size1: return 1
-    if size2 < size1: return -1
-    return 0
+    size1 = download_size(treemodel.get_value(iter1, 6))
+    size2 = download_size(treemodel.get_value(iter2, 6))
+    # largest first, unknown sizes last
+    return (size2 > size1) - (size2 < size1)
+
+def download_size(text):
+    """Returns the size in kB of a string like '1,234 kB', or -1 if it is not known"""
+    try:
+        return int(text[:-3].replace(',', ''))
+    except (TypeError, ValueError):
+        return -1
 
 def latest_sort_func(treemodel, iter1, iter2):
     """Sorts by the difference between the installed and recommended versions"""
@@ -72,12 +56,12 @@ def latest_sort_func(treemodel, iter1, iter2):
     dlist1 = []
     for x in range(min(len(lsplit1), len(isplit1))):
         try: diff = int(lsplit1[x]) - int(isplit1[x])
-        except: break
+        except ValueError: break
         dlist1.append(diff)
     dlist2 = []
     for x in range(min(len(lsplit2), len(isplit2))):
         try: diff = int(lsplit2[x]) - int(isplit2[x])
-        except: break
+        except ValueError: break
         dlist2.append(diff)
     for x in range(max(len(dlist1), len(dlist2))):
         if x == len(dlist1): dlist1.append(0)
@@ -107,8 +91,8 @@ def installed_sort_func(treemodel, iter1, iter2):
 
 def package_sort_func(treemodel, iter1, iter2):
     """Sorts alphabetically by package name"""
-    name1 = treemodel.get_value(iter1, 0)
-    name2 = treemodel.get_value(iter2, 0)
+    name1 = treemodel.get_value(iter1, 0) or ''
+    name2 = treemodel.get_value(iter2, 0) or ''
     if name1 > name2: return 1
     if name2 > name1: return -1
     return 0

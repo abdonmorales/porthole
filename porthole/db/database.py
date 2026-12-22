@@ -22,23 +22,12 @@
     Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 """
 
-import datetime
-
-import gi
-from gi.repository import GLib, GObject
-
-id = datetime.datetime.now().microsecond
-print("DATABASE: id initialized to ", id)
-
+import json
 import os
-import pickle
-import pwd
 
-from porthole import backends
-from porthole.db.package import Package
+from gi.repository import GLib
 
-portage_lib = backends.portage_lib
-from porthole import config
+from porthole import backends, config
 from porthole.backends.utilities import get_sync_info
 from porthole.db.dbbase import DBBase
 from porthole.db.dbreader import DatabaseReader
@@ -46,13 +35,13 @@ from porthole.readers.descriptions import DescriptionReader
 from porthole.utils import debug
 from porthole.utils.dispatcher import Dispatcher
 
-NEW = 0
-LOAD = 1
-SAVE = 2
+portage_lib = backends.portage_lib
 
+# version of the format of the saved descriptions
+DB_VERSION = 1
 
 class Database(DBBase):
-    def __init__(self, action):
+    def __init__(self):
         DBBase.__init__(self)
         self.descriptions = {}
         self.desc_loaded = False
@@ -64,79 +53,54 @@ class Database(DBBase):
         self.callback = None
         self.desc_callback = None
         self.desc_thread = None
-        ## get home directory
-        ##home = pwd.getpwuid(os.getuid())[5]
-        self._DBFile = "/var/db/porthole/descriptions.db"
+        self.desc_thread_running = False
+        self._DBFile = os.path.join(config.Prefs.DB_FILE_DIR, "descriptions.json")
         self.valid_sync = False #used for auto-reload disabling
-        ##del home
-        #if action == NEW:
         self.db_init()
-        #if action == LOAD:
-            #result = self.load()
-            #if result < 0:
-                # create a new db
-                #self.db_init()
 
     def get_package(self, full_name):
         """Get a Package object based on full name."""
-        try:
-            #debug.dprint("Database: get_package(); fullname = " + full_name)
-            category = portage_lib.get_category(full_name)
-            name = portage_lib.get_name(full_name)
-            if (category in self.categories and name in self.categories[category]):
-                return self.categories[category][name]
-            else:
-                if category != 'virtual':
-                    debug.dprint("DATABASE: get_package(); package not found for: " + name + " original full_name = " + full_name)
-                    #debug.dprint("DATABASE: get_package(); self.categories[category] = " + str(self.categories[category].keys()))
-                return None
-        except Exception as e:
-            debug.dprint("DATABASE: get_package(); exception occured: " + str(e))
-            return None
-
-    def update_package(self, fullname):
-        """Update the package info in the full list and the installed list"""
-        #category, name = fullname.split("/")
-        category = portage_lib.get_category(full_name)
-        name = portage_lib.get_name(full_name)
-        if (category in self.categories and name in self.categories[category]):
-            self.categories[category][name].update_info()
-        if (category in self.installed and name in self.installed[category]):
-            self.installed[category][name].update_info()
+        category, sep, name = full_name.partition('/')
+        package = self.categories.get(category, {}).get(name)
+        if package is None and category != 'virtual':
+            debug.dprint("DATABASE: get_package(); package not found for: " + full_name)
+        return package
 
     def save(self):
-        """saves the db to a file"""
-        if self.valid_sync and self.desc_reloaded:
-            sync_time, self.valid_sync = get_sync_info()
-            _db = {'sync_date': sync_time, 'descriptions': self.descriptions}
-            debug.dprint("DATABASE: save(); Pickling 'db' to file: " + self._DBFile)
-            # pickle it baby, yeah!
-            pickle.dump(_db, open(self._DBFile, "w"))
-            del _db
+        """saves the descriptions to a file"""
+        sync_time, self.valid_sync = get_sync_info()
+        if not (self.valid_sync and self.desc_reloaded):
+            return
+        debug.dprint("DATABASE: save(); saving the descriptions to file: " + self._DBFile)
+        data = {'version': DB_VERSION, 'sync_date': sync_time, 'descriptions': self.descriptions}
+        tempname = "%s.%d" % (self._DBFile, os.getpid())
+        try:
+            with open(tempname, "w", encoding='utf-8') as f:
+                json.dump(data, f)
+            os.replace(tempname, self._DBFile)
+        except OSError as e:
+            # they are only saved to search faster the next time
+            debug.dprint("DATABASE: save(); failed to save the descriptions: %s" % e)
 
-    def load(self, filename = None):
-        """restores the db from a file"""
-        debug.dprint("DATABASE: load() loading 'db' from file: " + self._DBFile)
-        _db = None
+    def load(self):
+        """restores the descriptions from a file, returns True if successful"""
+        debug.dprint("DATABASE: load() loading the descriptions from file: " + self._DBFile)
         current, self.valid_sync = get_sync_info()
-        if self.valid_sync and os.access(self._DBFile, os.F_OK):
-            _db = pickle.load(open(self._DBFile))
-        elif not self.valid_sync:
+        if not self.valid_sync:
             debug.dprint("DATABASE: load(); Current portage tree did Not return a valid sync timestamp, not loading descriptions from the saved file" )
-            return -1
-        else:
-            debug.dprint("DATABASE: load(); file does not exist :" + self._DBFile)
-            return -1
-        if self.valid_sync and _db['sync_date'] != current:
-            debug.dprint("DATABASE: load(); 'db' is out of date")
-            return -2
-        self.descriptions = _db['descriptions']
+            return False
+        try:
+            with open(self._DBFile, encoding='utf-8') as f:
+                data = json.load(f)
+            if data['version'] != DB_VERSION or data['sync_date'] != current:
+                debug.dprint("DATABASE: load(); the saved descriptions are out of date")
+                return False
+            self.descriptions = dict(data['descriptions'])
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            debug.dprint("DATABASE: load(); failed to load the descriptions: %s" % e)
+            return False
         self.desc_loaded = True
-        self.desc_mtime = os.stat(self._DBFile).st_mtime
-        debug.dprint("DATABASE: load(); file is loaded, mtime = " + str(self.desc_mtime))
-        del _db
-        return 1
-
+        return True
 
     def set_callback(self, callback):
         self.callback = callback
@@ -163,88 +127,69 @@ class Database(DBBase):
         if args["done"] == False:
             if self.callback:
                 self.callback(args)
-        elif self.db_thread.error:
-            # todo: display error dialog instead
+        else: # db_thread is done
             self.db_thread.join()
             self.db_thread_running = False
-            if self.callback:
-                args['db_thread_error'] = self.db_thread.error
-                self.callback(args)
-            return False  # disconnect from timeout
-        elif self.db_thread.cancelled:
-            self.db_thread.join()
-            self.db_thread_running = False
-        else: # args["done"] == True - db_thread is done
-            self.db_thread_running = False
-            if self.callback:
-                self.callback(args)
             debug.dprint("DATABASE: db_update(); db_thread is done...")
-            debug.dprint("DATABASE: db_update(); db_thread.join...")
-            self.db_thread.join()
-            self.db_thread_running = False
-            debug.dprint("DATABASE: db_update(); db_thread.join is done...")
-            #del self.db  # clean up the old db
-            self.db = self.db_thread.get_db()
-            self.categories = self.db.categories
-            self.list = self.db.list
-            self.installed = self.db.installed
-            self.installed_count = self.db.installed_count
-            self.pkg_count = self.db.pkg_count
-            self.installed_pkg_count = self.db.installed_pkg_count
-            del self.db  # clean up
-            debug.dprint("DATABASE: db_update(); db is updated")
-            self.load_descriptions()
+            if not self.db_thread.cancelled:
+                args['db_thread_error'] = self.db_thread.error
+                if not self.db_thread.error:
+                    db = self.db_thread.get_db()
+                    self.categories = db.categories
+                    self.list = db.list
+                    self.installed = db.installed
+                    self.installed_count = db.installed_count
+                    self.pkg_count = db.pkg_count
+                    self.installed_pkg_count = db.installed_pkg_count
+                    self.deprecated_list = db.deprecated_list
+                    debug.dprint("DATABASE: db_update(); db is updated")
+                    self.load_descriptions()
+                if self.callback:
+                    self.callback(args)
         if self.db_init_waiting:
             self.db_init_waiting = False
             self.db_init(self.db_init_new_sync)
 
     def load_descriptions(self):
-        if not self.desc_loaded:
-            #try loading from the db file
-            result = self.load()
-            if result < 0:
-                # create a new db
-                self.desc_thread = DescriptionReader(self.list)
-                self.desc_thread.start()
-                GLib.timeout_add(100, self.desc_thread_update)
+        """load the descriptions from the saved file, or else from the
+           package tree in a thread"""
+        if self.desc_loaded or self.desc_thread_running:
+            return
+        if not self.load():
+            self.desc_thread = DescriptionReader(self.list)
+            self.desc_thread_running = True
+            self.desc_thread.start()
+            GLib.timeout_add(100, self.desc_thread_update)
 
     def cancell_desc_update(self):
-        if self.desc_thread:
+        if self.desc_thread_running:
+            # desc_thread_update() does the rest
             self.desc_thread.please_die()
-            self.desc_thread.join()
 
     def set_desc_callback(self, callback):
         self.desc_callback = callback
 
     def desc_thread_update(self):
         """ Update status of description loading process """
-        if self.desc_callback:
-            # gather  the callback data
-            args = {}
-            args['cancelled'] = self.desc_thread.cancelled
-            args['done'] = self.desc_thread.done
-            args['count'] = self.desc_thread.count
-        if self.desc_thread.done:
-            # grab the db
-            self.descriptions = self.desc_thread.descriptions
-            if not self.desc_thread.cancelled:
+        thread = self.desc_thread
+        # it is not done if an unexpected error stopped it
+        finished = not thread.is_alive()
+        if finished and not thread.done:
+            thread.cancelled = True
+        # gather  the callback data
+        args = {'cancelled': thread.cancelled, 'done': finished, 'count': thread.count}
+        if finished:
+            thread.join()
+            self.desc_thread_running = False
+            if not thread.cancelled:
+                self.descriptions = thread.descriptions
                 self.desc_loaded = True
                 self.desc_reloaded = True
-                if self.desc_callback:
-                    self.desc_callback(args)
-                # kill off the thread
-            self.desc_thread.join()
-            debug.dprint("DATABASE: desc_thread_update(); save the db")
-            self.save()
-            return False
-        else:
-            # print self.desc_thread.count
-            if self.desc_callback:
-                self.desc_callback(args)
-        return True
+                self.save()
+        if self.desc_callback:
+            self.desc_callback(args)
+        return not finished
 
     def db_thread_cancell(self):
         if self.db_thread_running:
             self.db_thread.please_die()
-
-

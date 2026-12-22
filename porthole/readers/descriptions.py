@@ -33,18 +33,18 @@ class DescriptionReader( CommonReader ):
         """ Initialize """
         CommonReader.__init__(self)
         self.packages = packages
+        self.descriptions = {}
 
     def run( self ):
         """ Load all descriptions """
         debug.dprint("READERS: DescriptionReader(); process id = %d *****************" %os.getpid())
-        self.descriptions = {}
         for name, package in self.packages:
-            if self.cancelled: self.done = True; return
-            self.descriptions[name] = package.get_description()
-            if not self.descriptions[name]:
-                debug.dprint("READERS: DescriptionReader(); No description for " + name)
+            if self.cancelled:
+                break
+            description = package.get_description()
+            if not description:
+                debug.dprint("READERS: DescriptionReader(); No description for " + package.full_name)
+            self.descriptions[package.full_name] = description
             self.count += 1
         self.done = True
         debug.dprint("READERS: DescriptionReader(); Done")
-
-

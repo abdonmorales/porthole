@@ -24,61 +24,44 @@
 import gi
 
 gi.require_version('Gtk', '3.0')
-import datetime
+import importlib
+import os
+from gettext import gettext as _
 
 from gi.repository import Gtk
 
-id = datetime.datetime.now().microsecond
-print("PLUGIN: id initialized to ", id)
-
-import os
-from glob import glob
-
-#from porthole.importer import my_import
 from porthole import config
-
-#import imp
-#from porthole.utils import utils
 from porthole.utils import debug
+from porthole.utils.glade import load_glade
 
 
 class PluginManager:
     """Handles all of our plugins"""
-    def __init__(self, porthole_instance, ):
+    def __init__(self, porthole_instance):
         #Scan through the contents of the directories
         #Load any plugins it sees
         #self.path_list = path_list
         plugin_dir = config.Prefs.PLUGIN_DIR
         self.porthole_instance = porthole_instance
         self.plugins = []
-        plugin_list = []
-        list = os.listdir(plugin_dir)
-        for entry in list:
-            debug.dprint("PLUGIN: PluginManager.init(); possible plugin found: %s" % entry)
-            if os.path.isdir(os.path.join(plugin_dir, entry)):
-                if os.access(os.path.join(plugin_dir, entry, '__init__.py'), os.R_OK):
-                    plugin_list.append(entry)
-                    debug.dprint("PLUGIN: PluginManager.init(); valid plugin found: %s" % entry)
-        os.chdir(plugin_dir)
-        for entry in plugin_list:
-            new_plugin = Plugin(entry, plugin_dir, self)
-            self.plugins.append(new_plugin)
+        for entry in sorted(os.listdir(plugin_dir)):
+            if os.access(os.path.join(plugin_dir, entry, '__init__.py'), os.R_OK):
+                debug.dprint("PLUGIN: PluginManager.init(); valid plugin found: %s" % entry)
+                plugin = Plugin(entry, plugin_dir, self)
+                if plugin.valid:
+                    self.plugins.append(plugin)
         self.event_all("load", self)
 
     def event_all(self, event, *args):
         for i in self.plugins:
             i.event(event, *args)
             #We should really check our prefs here to see if they should automatically be enabled.
-            i.enabled = i.name in config.Prefs.plugins.active_list
+            i.enabled = i.is_installed and i.name in config.Prefs.plugins.active_list
             if i.enabled:
                 i.event("enable")
 
     def plugin_list(self):
         return self.plugins
-
-    #Later on, I'm hoping to be able to give the plugin itself a new view/tab
-    def new_tab(plugin):
-        pass
 
     def new_menuitem(self, label):
         menuitem = self.porthole_instance.new_plugin_menuitem(label)
@@ -112,40 +95,26 @@ class Plugin:
         self.name = name
         self.path = path
         self.event_table = {}
+        self.desc = ''
         self.manager = manager
-        initialized = self.initialize_plugin()
         self.enabled = False
-        self.is_installed = None
+        self.is_installed = False
+        self.valid = self.initialize_plugin()
 
     def initialize_plugin(self):
+        """import the plugin, returns False if that failed"""
         try:
-            os.chdir(self.path)
-            debug.dprint("PLUGIN: initialize_plugin; cwd: %s !!!!!!!!!!!!!!!!!" % os.getcwd())
-            #find_results = imp.find_module(self.name, self.path)
-            #self.module = imp.load_module(self.name, *find_results)
-            #plugin_name = self.path + self.name
-            plugin_name = '.'.join(['porthole','plugins', self.name])
-            debug.dprint('Plugin name = ' + plugin_name)
-            #
-            #self.module = my_import(plugin_name)
-            self.module = __import__(plugin_name, [], [], ['not empty'])
-            debug.dprint('Plugin module = ' + str(self.module))
-            self.valid = True
-        except ImportError as e:
-            debug.dprint("PLUGIN: initialize_plugin(); ImportError '%s'" % e)
-            debug.dprint("PLUGIN: initialize_plugin(); Error loading plugin '%s' in %s" % (self.name, self.path))
-            self.valid = self.is_installed = False
+            self.module = importlib.import_module('porthole.plugins.' + self.name)
+            self.event_table = self.module.event_table
+            self.desc = self.module.desc
+            self.is_installed = self.module.is_installed
+        except Exception as e:  # an error in a plugin must not stop porthole
+            debug.dprint("PLUGIN: initialize_plugin(); Error loading plugin '%s' in %s: %s: %s"
+                         % (self.name, self.path, type(e).__name__, e))
             return False
-        debug.dprint("PLUGIN: initialize_plugin(); !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!")
-        self.event_table = self.module.event_table
-        self.desc = self.module.desc
-        self.is_installed = self.module.is_installed
-        debug.dprint("PLUGIN: %s event_table = %s" %(self.name, str(self.event_table)))
-        debug.dprint("PLUGIN: %s desc = %s" %(self.name, str(self.desc)))
-        debug.dprint("PLUGIN: %s is_installed = %s" %(self.name, str(self.is_installed)))
-        if not self.is_installed:
-            self.enabled = False
-            self.event("disable")
+        debug.dprint("PLUGIN: %s is_installed = %s, event_table = %s"
+                     % (self.name, self.is_installed, self.event_table))
+        return True
 
     def toggle_enabled(self):
         if self.enabled == True:
@@ -157,31 +126,19 @@ class Plugin:
 
     def event(self, event, *args):
         debug.dprint("PLUGIN: Event: " + event + ", Plugin: " + self.name)
-        if event in self.event_table:
-            a = self.event_table[event](*args)
-        else:
-            a = None
+        if event not in self.event_table:
             debug.dprint("PLUGIN: event(): %s , not defined for plugin: %s" %(event,self.name))
-            debug.dprint("PLUGIN: event(): event_table = " + str(self.event_table))
-            return a
-        if not a:
-            debug.dprint("PLUGIN: event: recieved '%s' as response from %s" %(str(a), self.name))
-        return a
-        #return self.event_table[event](*args)
+            return None
+        return self.event_table[event](*args)
 
-class PluginGUI(Gtk.Window):
+class PluginGUI:
     """Class to implement plugin architecture."""
 
     def __init__(self, plugin_manager):
         """ Initialize Plugins Dialog Window """
         # Preserve passed parameters and manager
         self.plugin_manager = plugin_manager
-        self.gladefile = config.Prefs.DATA_PATH + "glade/porthole.glade"
-        self.wtree = Gtk.Builder()
-
-        self.wtree.set_translation_domain(config.Prefs.APP)
-
-        self.wtree.add_objects_from_file(self.gladefile, ["plugin_dialog"])
+        self.wtree = load_glade("porthole.glade", "plugin_dialog")
 
         # Connect Callbacks
         callbacks = {
@@ -191,14 +148,6 @@ class PluginGUI(Gtk.Window):
         self.wtree.connect_signals(callbacks)
         self.create_plugin_list()
 
-    def add_vbox_widgets(self):
-        return_button = Gtk.Button("Return")
-        return_button.connect("clicked", self.destroy_cb)
-        self.vbox.pack_end(return_button, True, True, 0)
-        self.textbuffer = Gtk.TextBuffer()
-        self.textbox = Gtk.TextView(buffer=self.textbuffer)
-        self.vbox.pack_start(self.textbox, True, True, 0)
-
     def create_plugin_list(self):
         """Creates the list-view of the plugins"""
         self.plugin_view = self.wtree.get_object("plugin_view")
@@ -206,10 +155,7 @@ class PluginGUI(Gtk.Window):
         self.liststore = Gtk.ListStore(bool, str, bool)
         self.plugin_view.set_model(self.liststore)
         for i in self.plugin_manager.plugin_list():
-            debug.dprint("PLUGIN: create_plugin_list(): %s , is_installed = %s" %(i.name, str(i.module.is_installed)))
-            if not i.module.is_installed:
-                i.enabled = False
-            self.liststore.append([i.enabled, i.name, i.module.is_installed])
+            self.liststore.append([bool(i.enabled), i.name, bool(i.is_installed)])
         cb_column = Gtk.TreeViewColumn(_("Enable"))
         text_column = Gtk.TreeViewColumn(_("Plug-in"))
         installed_column = Gtk.TreeViewColumn(_("Installed"))
@@ -233,38 +179,30 @@ class PluginGUI(Gtk.Window):
         selection = self.plugin_view.get_selection()
         selection.set_mode(Gtk.SelectionMode.SINGLE)
         selection.connect("changed", self.sel_changed)
-        selection.select_iter(self.liststore.get_iter_first())
-        selection.emit("changed")
+        first = self.liststore.get_iter_first()
+        if first:
+            selection.select_iter(first)
 
     #Callbacks:
-    def cb_toggled( self, widget, *args ):
+    def cb_toggled( self, widget, path ):
         """Handles the enabled/disabled checkbox"""
-        selection = self.plugin_view.get_selection()
-        treemodel, row = selection.get_selected()
-        changed_plugin_name = treemodel.get(row, 1)
-        if not row:
+        row = self.liststore.get_iter(path)
+        changed_plugin = self.plugin_manager.get_plugin(self.liststore.get_value(row, 1))
+        if not changed_plugin.is_installed:
             return
-        changed_plugin = self.plugin_manager.get_plugin(*changed_plugin_name)
         changed_plugin.toggle_enabled()
-        treemodel.set(row, 0, changed_plugin.enabled)
+        self.liststore.set_value(row, 0, changed_plugin.enabled)
+        active_list = [name for name in config.Prefs.plugins.active_list if name != changed_plugin.name]
         if changed_plugin.enabled:
-            if changed_plugin.name not in config.Prefs.plugins.active_list:
-                config.Prefs.plugins.active_list.append(changed_plugin.name)
-        else:
-            if changed_plugin.name in config.Prefs.plugins.active_list:
-                index = config.Prefs.plugins.active_list.index(changed_plugin.name)
-                config.Prefs.plugins.active_list = config.Prefs.plugins.active_list[:index-1] + config.Prefs.plugins.active_list[index+1:]
+            active_list.append(changed_plugin.name)
+        config.Prefs.plugins.active_list = active_list
 
     def sel_changed(self, selection, *args):
         treemodel, row = selection.get_selected()
-        changed_plugin_name = treemodel.get(row, 1)
         if not row:
             return
-        changed_plugin = self.plugin_manager.get_plugin(*changed_plugin_name)
-        plugin_desc = self.wtree.get_object("plugin_desc")
-        text_buffer = Gtk.TextBuffer()
-        text_buffer.set_text(changed_plugin.desc)
-        plugin_desc.set_buffer(text_buffer)
+        changed_plugin = self.plugin_manager.get_plugin(treemodel.get_value(row, 1))
+        self.wtree.get_object("plugin_desc").get_buffer().set_text(changed_plugin.desc)
         #Load a plugin's option screen here
 
     def destroy_cb(self, *args):

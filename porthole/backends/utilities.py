@@ -25,20 +25,12 @@
 """
 
 import datetime
-
-id = datetime.datetime.now().microsecond
-print("UTILITIES: id initialized to ", id)
-
-import os
 from gettext import gettext as _
 
 from porthole import backends
 from porthole.utils import debug
 
 portage_lib = backends.portage_lib
-## circular import problem
-##from porthole.db import userconfigs
-USERCONFIGS = None
 
 # And now for some code stolen from pkgcore :)
 # Copyright: 2005 Brian Harring <ferringb@gmail.com>
@@ -50,125 +42,74 @@ def iter_read_bash(bash_source):
         garbage collector."""
     try:
         if isinstance(bash_source, str):
-            bash_source = open(bash_source)
-        for s in bash_source:
-            s=s.strip()
-            if s.startswith("#") or s == "":
-                continue
-            yield s
-        bash_source.close()
-    except OSError:
-        pass
+            bash_source = open(bash_source, encoding='utf-8', errors='replace')
+        with bash_source:
+            for s in bash_source:
+                s = s.strip()
+                if s and not s.startswith("#"):
+                    yield s
+    except OSError as e:
+        debug.dprint("BACKENDS Utilities: iter_read_bash(); %s" % e)
 
 def read_bash(bash_source):
-	return list(iter_read_bash(bash_source))
+    return list(iter_read_bash(bash_source))
 # end of stolen code
 
-def sort(list):
+def sort(names):
     """sort in alphabetic instead of ASCIIbetic order"""
-    debug.dprint("BACKENDS Utilities: sort()")
-    try:
-        spam = [(x[0].upper(), x) for x in list]
-        spam.sort(key=lambda item: item[0])
-        #debug.dprint("BACKENDS Utilities: sort(); finished")
-        return [x[1] for x in spam]
-    except:
-                debug.dprint("BACKENDS Utilities: sort(); failed for some reason, probably an index error so I'll print the list too: ")
-                debug.dprint("BACKENDS Utilities: sort(); list = " + str(list))
-                return [_('None')] # so it doesn't crash
+    return sorted(names, key=str.upper)
 
 
 def get_sync_info():
     """gets and returns the timestamp info saved during
         the last portage tree sync"""
-    debug.dprint("BACKENDS Utilities: get_sync_info();")
-    last_sync = _("Unknown") + '  ' # need a space at end of string cause it will get trimmed later
-    valid_sync = False
-    try:
-        #debug.dprint("BACKENDS Utilities: get_sync_info(); timestamp path = " \
-        #    + portage_lib.settings.portdir + "/metadata/timestamp")
-        f = open(portage_lib.settings.portdir + "/metadata/timestamp", encoding='utf-8', errors='replace')
-        #debug.dprint("BACKENDS Utilities: get_sync_info(); file open")
-        data = f.read()
-        #debug.dprint("BACKENDS Utilities: get_sync_info(); file read")
-        f.close()
-        #debug.dprint("BACKENDS Utilities: get_sync_info(); file closed")
-        #debug.dprint("BACKENDS Utilities: get_sync_info(); data = " + data)
-        if data:
-            last_sync = data
-            valid_sync = True
-        else:
-            debug.dprint("BACKENDS Utilities: get_sync_info(); No data read")
-    #except os.error:
-    except OSError as v:
+    # the first one exists after a sync with rsync or a snapshot, the others
+    # in the git repositories
+    for name in ("timestamp", "timestamp.chk", "timestamp.commit"):
         try:
-            (code, message) = v
-        except:
-            code = 0
-            message = v
-        debug.dprint("BACKENDS Utilities: get_sync_info(); I/O Error: " + str(message) + " (" + str(code) + ")")
-    debug.dprint("BACKENDS Utilities: get_sync_info(); last_sync = " + last_sync[:-1])
-    return last_sync[:-1], valid_sync
+            with open(portage_lib.settings.portdir + "/metadata/" + name, encoding='utf-8', errors='replace') as f:
+                data = f.read().strip()
+        except OSError as e:
+            debug.dprint("BACKENDS Utilities: get_sync_info(); %s" % e)
+            continue
+        if name == "timestamp.commit":  # <commit> <seconds> <date>
+            try:
+                data = datetime.datetime.fromtimestamp(int(data.split()[1])).strftime("%c")
+            except (IndexError, ValueError, OverflowError):
+                continue
+        if data:
+            return data, True
+    return _("Unknown"), False
 
 def reduce_flags(flags):
     """function to reduce a list of 'USE' flags to their final setting"""
-    #debug.dprint("BACKENDS Utilities: reduce_flags(); flags = %s" %str(flags))
     myflags = []
     for x in flags:
-
-        if x[0] == "+":
-            #debug.dprint("BACKENDS Utilities: USE flags should not start with a '+': " + x)
-            x = x[1:]
-            if not x:
-                continue
+        x = x.lstrip("+")
+        if not x:
+            continue
+        if x == "-*":  # turns off all the previous flags
+            myflags = []
+            continue
 
         if x[0] == "-":
             try:
                 myflags.remove(x[1:])
             except ValueError:
-                debug.dprint("BACKENDS Utilities: reduce_flags(); x[0] == '-', flag %s not found"  %str(x[1:]))
-                myflags.append(x)
-            #continue
-
+                pass
+        elif "-" + x in myflags:
+            myflags.remove("-" + x)
         if x not in myflags:
             myflags.append(x)
 
     return myflags
 
-def flag_defaults(the_list):
-    defaults = []
-    for flag in the_list:
-        if flag[0] in ["+","-"]:
-            if flag[0] == "+":
-                flag = flag[1:]
-            defaults.append(flag)
-    return defaults
-
 def get_reduced_flags(ebuild):
     """function to get all use flags for an ebuild or package and reduce them to their final setting"""
-    global USERCONFIGS
-    if USERCONFIGS == None:  # avaoid a circular import problem
-        from porthole.db import userconfigs
-        USERCONFIGS = userconfigs
-    #~ props = portage_lib.get_properties(ebuild)
-    #~ IUSE_defaults = flag_defaults(props.get_use_flags())
-    #~ debug.dprint("BACKENDS Utilities: get_reduced_flags(); IUSE_defaults = %s" %str(IUSE_defaults))
-    #~ debug.dprint("BACKENDS Utilities: get_reduced_flags(); SystemUseFlags = " + str(portage_lib.settings.SystemUseFlags))
-    #~ del props
+    from porthole.db import userconfigs  # avoid a circular import problem
     # Check package.use to see if it applies to this ebuild at all
-    package_use_flags = USERCONFIGS.get_user_config('USE', ebuild=ebuild)
-    #debug.dprint("BACKENDS Utilities: get_reduced_flags(); package_use_flags = %s" %str(package_use_flags))
-    if package_use_flags != None and package_use_flags != []:
-        #debug.dprint("BACKENDS Utilities: get_reduced_flags(); adding package_use_flags to ebuild_use_flags")
-        #debug.dprint("BACKENDS Utilities: get_reduced_flags(); SystemUseFlags = " + str(portage_lib.settings.SystemUseFlags))
-        #ebuild_use_flags = reduce_flags(IUSE_defaults + portage_lib.settings.SystemUseFlags + package_use_flags)
-        ebuild_use_flags = reduce_flags(portage_lib.settings.SystemUseFlags + package_use_flags)
-    else:
-        #debug.dprint("BACKENDS Utilities: get_reduced_flags(); adding only system_use_flags to ebuild_use_flags")
-        #ebuild_use_flags = reduce_flags(IUSE_defaults + portage_lib.settings.SystemUseFlags)
-        ebuild_use_flags = reduce_flags(portage_lib.settings.SystemUseFlags)
-    #debug.dprint("BACKENDS Utilities: get_reduced_flags(); final ebuild_use_flags = %s" %str(ebuild_use_flags))
-    return ebuild_use_flags
+    package_use_flags = userconfigs.get_user_config('USE', ebuild=ebuild) or []
+    return reduce_flags(portage_lib.settings.SystemUseFlags + package_use_flags)
 
 def abs_flag(flag):
     if flag[0] in ["+","-"]:
@@ -177,10 +118,7 @@ def abs_flag(flag):
         return flag
 
 def abs_list(the_list):
-    r=[]
-    for member in the_list:
-        r.append(abs_flag(member))
-    return r
+    return [abs_flag(member) for member in the_list]
 
 def slot_split(mydep):
     colon = mydep.rfind(":")
@@ -196,22 +134,10 @@ def use_required_split(mydep):
     return [mydep, '']
 
 def filter_flags(myuse, use_expand_hidden, usemasked, useforced):
+    """return the list of use flags without those that the user can not set"""
     # clean out some environment flags, since they will most probably be confusing for the user
-    for f in use_expand_hidden:
-        f=f.lower() + "_"
-        for x in myuse:
-            if f in x:
-                myuse.remove(x)
-    # clean out any arch's
-    archlist = portage_lib.get_archlist()
-    for a in myuse[:]:
-        if a in archlist:
-            myuse.remove(a)
-    # dbl check if any from usemasked  or useforced are still there
-    masked = usemasked + useforced
-    for a in myuse[:]:
-        if a in masked:
-            debug.dprint("BACKENDS Utilities:  filter_flags(); found " + str(a) + " in usemask... removing")
-            myuse.remove(a)
-    debug.dprint("BACKENDS Utilities:  filter_flags(); filtered myuse = " + str(myuse))
-    return myuse
+    hidden = tuple(name.lower() + "_" for name in use_expand_hidden)
+    # clean out any arch's, and any from usemasked or useforced that are still there
+    unwanted = set(portage_lib.get_archlist()).union(usemasked, useforced)
+    return [flag for flag in myuse
+            if not abs_flag(flag).startswith(hidden) and abs_flag(flag) not in unwanted]

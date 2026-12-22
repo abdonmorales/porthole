@@ -30,16 +30,27 @@ from gettext import gettext as _
 
 from gi.repository import Gtk
 
-#from porthole.utils import debug
+
+def message_dialog(parent, message_type, buttons, text, extra_buttons=()):
+    """ Show a modal message, returns the response.
+        extra_buttons is a list of (label, response) tuples """
+    dialog = Gtk.MessageDialog(transient_for=parent, modal=True, message_type=message_type,
+                               buttons=buttons, text=text)
+    for label, response in extra_buttons:
+        dialog.add_button(label, response)
+    result = dialog.run()
+    dialog.destroy()
+    return result
+
 
 class CommonDialog(Gtk.Dialog):
     """ A common gtk Dialog class """
     def __init__(self, title, parent, message, callback, button):
         Gtk.Dialog.__init__(self, title=title, transient_for=parent,
-                            flags=Gtk.DialogFlags.MODAL | Gtk.DialogFlags.DESTROY_WITH_PARENT)
+                            modal=True, destroy_with_parent=True)
         self.add_button(str(button), 0)
         # add message
-        text = Gtk.Label(message)
+        text = Gtk.Label(label=message)
         text.set_padding(5, 5)
         text.show()
         self.get_content_area().pack_start(text, True, True, 0)
@@ -70,7 +81,7 @@ class SingleButtonDialog(CommonDialog):
         CommonDialog.__init__(self, title, parent, message,
                                            callback, button)
         if progressbar:
-            self.progbar = Gtk.ProgressBar()
+            self.progbar = Gtk.ProgressBar(show_text=True)
             self.progbar.set_text(_("Loading"))
             self.progbar.show()
             self.get_content_area().add(self.progbar)

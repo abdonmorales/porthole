@@ -27,55 +27,14 @@
         from fileselector import FileSelector
 """
 
-import gi
-
-gi.require_version('Gtk', '3.0')
 import os
-import os.path
 from gettext import gettext as _
 
 from gi.repository import Gtk
 
+from porthole.dialogs.simple import message_dialog
+from porthole.terminal.fileselector import FileSel
 from porthole.utils import debug
-
-
-class FileSel:
-    """File selection dialog using Gtk.FileChooserDialog (replaces removed Gtk.FileSelection)."""
-    def __init__(self, title):
-        self.title = title
-        self.result = False
-
-    def run(self, parent, start_file, func):
-        dialog = Gtk.FileChooserDialog(
-            title=self.title,
-            parent=parent,
-            action=Gtk.FileChooserAction.SAVE,
-        )
-        dialog.add_buttons(
-            "Cancel", Gtk.ResponseType.CANCEL,
-            "OK", Gtk.ResponseType.OK,
-        )
-        dialog.set_modal(True)
-
-        if start_file:
-            if os.path.isdir(start_file):
-                dialog.set_current_folder(start_file)
-            else:
-                folder = os.path.dirname(start_file)
-                if folder:
-                    dialog.set_current_folder(folder)
-                dialog.set_current_name(os.path.basename(start_file))
-
-        response = dialog.run()
-        if response == Gtk.ResponseType.OK:
-            filename = dialog.get_filename()
-            dialog.destroy()
-            if func(filename):
-                self.result = True
-        else:
-            dialog.destroy()
-
-        return self.result
 
 
 class FileSelector:
@@ -94,11 +53,7 @@ class FileSelector:
         if self.overwrite_confirm and (not self.filename or filename != self.filename):
             if os.path.exists(filename):
                 err = _("Ovewrite existing file '%s'?") % filename
-                dialog = Gtk.MessageDialog(self.window, Gtk.DialogFlags.MODAL,
-                                            Gtk.MessageType.QUESTION,
-                                            Gtk.ButtonsType.YES_NO, err)
-                result = dialog.run()
-                dialog.destroy()
+                result = message_dialog(self.window, Gtk.MessageType.QUESTION, Gtk.ButtonsType.YES_NO, err)
                 if result != Gtk.ResponseType.YES:
                     return False
 

@@ -22,157 +22,67 @@
     Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 '''
 
-import gi
-
-gi.require_version('Gtk', '3.0')
 import os
 import threading
-
-#import errno
+import webbrowser
 from gettext import gettext as _
+from urllib.parse import urlsplit
 
-from gi.repository import Gtk
-
-from porthole import backends
+from porthole import config
+from porthole.backends import portage_lib
 from porthole.utils import debug
 
-portage_lib = backends.portage_lib
-from porthole import config
+# names of the files that load_textfile() can load
+TEXTFILES = {"changelog": "ChangeLog", "version_ebuild": "ebuild"}
 
-# if using gnome, see if we can import it
-try:
-    import gnome
-    try:
-        import gnomevfs
-    except: # try the depricated module
-        import gnome.vfs
-except ImportError:
-    # no gnome module
-    #print >>stderr, ('Module "gnome" not found. '
-    #                 'You will not be able to use gnome to open web pages.')
-    debug.dprint('LOADERS: Module "gnome" not found. '
-           'You will not be able to use gnome to open web pages.')
-
-# get the standard webbrowser module
-try:
-    import webbrowser
-except ImportError:
-    #print >>stderr, ('Module "webbrowser" not found. '
-    #                 'You may not be able to open web pages.')
-    debug.dprint(' * LOADERS: Module "webbrowser" not found. You may not be able to open web pages.')
-
-# File types dictionary used for logic & loading
-Textfile_type = {"changelog": "/ChangeLog", "best_ebuild": ".ebuild", "version_ebuild": ".ebuild"}
+# types of links that may be opened, the homepages come from the ebuilds
+URL_SCHEMES = ("http", "https", "ftp", "file")
 
 def get_textfile(path):
     debug.dprint("LOADERS: get_textfile(): loading from: " + path)
-    f = open(path, encoding='utf-8', errors='replace')
-    data = f.read(); f.close()
-    return data
-
-def decode_text(data = None, mode = None):
-    if data is None:
-        return ''
-    # Python 3: if data is already a str, return it directly
-    if isinstance(data, str):
-        return data
-    # If data is bytes, decode it
-    if isinstance(data, bytes):
-        try:
-            return data.decode('utf-8')
-        except UnicodeDecodeError:
-            try:
-                return data.decode('iso-8859-1')
-            except UnicodeDecodeError:
-                return _( "This %s has an encoding method unknown to porthole.\n"
-                                "Please report this to bugs.gentoo.org and porthole's bugtracker"
-                                    ) % Textfile_type[mode][1:]
-    return str(data)
+    with open(path, encoding='utf-8', errors='replace') as f:
+        return f.read()
 
 def load_textfile(view, package, mode, version = None):
         """ Load and display a text file associated with a package """
+        name = TEXTFILES[mode]
+        path = ''
         if package:
-            debug.dprint("LOADERS; load_textfile(): for '%s'" % package.full_name)
-            if mode == "version_ebuild":
-                #~ ebuild = version
-                debug.dprint("LOADERS; load_textfile(): version_ebuild = " + version)
-                #~ package_file = ('/' + package.full_name + '/' + ebuild.split('/')[1]) + Textfile_type[mode]
-            elif mode != "changelog":
-                installed = package.get_installed()
-                versions = package.get_versions()
-                nonmasked = package.get_versions(include_masked = False)
-                if package.depricated or mode == "installed_ebuild":
-                    ebuild_path = portage_lib.get_vdb
-                if mode == "best_ebuild":
-                    best = portage_lib.best(installed + nonmasked)
-                    if best == "": # all versions are masked and the package is not installed
-                        ebuild = package.get_latest_ebuild(True) # get latest masked version
-                    else:
-                        ebuild = best
-                    #debug.dprint("LOADERS; load_textfile(): best_ebuild '%s'" % ebuild)
-                    package_file = ('/' + package.full_name + '/' + ebuild.split('/')[1]) + Textfile_type[mode]
-                else:
-                    debug.dprint("LOADERS: load_textfile(); version = " + version)
-                    package_file = ('/' + package.full_name + '/' + package.full_name.split('/')[1] + '-' + version + Textfile_type[mode])
-                #debug.dprint("LOADERS: load_textfile(): package file '%s'" % package_file)
+            debug.dprint("LOADERS; load_textfile(): %s for '%s', version = %s" % (mode, package.full_name, version))
+            if mode == "changelog":
+                path = portage_lib.get_package_file(package.full_name, "ChangeLog")
             else:
-                package_file = "/" + package.full_name + Textfile_type[mode]
-                debug.dprint("LOADERS: load_textfile(): package_file = " + package_file)
-            try:
-                debug.dprint("loaders:load_textfile(); try opening & reading the file")
-                if mode == "changelog":
-                    try:
-                        f = open(portage_lib.settings.portdir + package_file, encoding='utf-8', errors='replace')
-                    except:
-                        # need to add multiple overlay support
-                        f = open(portage_lib.settings.portdir_overlay + package_file, encoding='utf-8', errors='replace')
-                #~ elif portage_lib.is_overlay(ebuild):
-                    #~ debug.dprint("LOADERS: load_textfile(); loading from an overlay")
-                    #~ f = open(portage_lib.settings.portdir_overlay + package_file)
-                elif mode == "version_ebuild":
-                    #debug.dprint("LOADERS: load_textfile(): version_ebiuld, getting path for: " + ebuild)
-                    path = portage_lib.get_path(version)
-                    debug.dprint("LOADERS: load_textfile(): loading from: " + path)
-                    f = open(path, encoding='utf-8', errors='replace')
-                else:
-                    debug.dprint("LOADERS: load_textfile(): loading from the portage tree")
-                    f = open(portage_lib.settings.portdir + package_file, encoding='utf-8', errors='replace')
-                data = f.read(); f.close()
-
-                if data != None:
-                    view.set_text(decode_text(data, mode))
-                else:
-                    view.set_text(_("%s is Empty") % Textfile_type[mode][1:])
-            except:
-                debug.dprint("LOADERS: Error opening " + Textfile_type[mode][1:] + " for " + package.full_name)
-                view.set_text(_("%s Not Available") % Textfile_type[mode][1:])
+                path = portage_lib.get_path(version)
         else:
             debug.dprint("LOADERS: No package sent to load_textfile()!")
-            view.set_text(_("%s Not Available") % Textfile_type[mode][1:])
+        if not path:
+            view.set_text(_("%s Not Available") % name)
+            return
+        try:
+            data = get_textfile(path)
+        except OSError as e:
+            debug.dprint("LOADERS: load_textfile(); %s" % e)
+            view.set_text(_("%s Not Available") % name)
+            return
+        view.set_text(data or _("%s is Empty") % name)
 
 def load_installed_files(window, view, package = None, ebuild = None):
         """Obtain and display list of installed files for a package,
         if installed."""
-        debug.dprint("LOADERS: load_installed_files(); package = %s, ebuild = %s" %(package.full_name,ebuild))
-        if ebuild:
-            debug.dprint("LOADERS: load_installed_files(); get installed files for ebuild")
-            installed_files = portage_lib.get_installed_files(ebuild)
-        elif package:
-            debug.dprint("LOADERS: load_installed_files(); get installed files for latest installed version of package")
-            installed = package.get_installed()
-            is_installed = installed and True or False
-            window.set_sensitive(is_installed)
-            if is_installed:
-                installed.sort()
-                ebuild = installed[-1]
-                installed_files = portage_lib.get_installed_files(installed[-1])
-            else:
-                view.set_text(_("Not installed"))
-        else:
+        if not package:
             debug.dprint("LOADERS: No package sent to load_installed_files!")
             view.set_text(_("No data currently available.\n" \
                             "The package may not be installed"))
             return
+        debug.dprint("LOADERS: load_installed_files(); package = %s, ebuild = %s" %(package.full_name,ebuild))
+        installed = package.get_installed()
+        if ebuild not in installed:
+            ebuild = package.get_latest_installed()
+        window.set_sensitive(bool(ebuild))
+        if not ebuild:
+            view.set_text(_("Not installed"))
+            return
+        installed_files = portage_lib.get_installed_files(ebuild)
         d= {"installed_count" : len(installed_files), "ebuild" : ebuild}
         view.set_text((_("%(installed_count)i installed files for: %(ebuild)s \n\n") % d)
                             + "\n".join(installed_files))
@@ -180,63 +90,39 @@ def load_installed_files(window, view, package = None, ebuild = None):
 
 def load_web_page(name):
     """Try to load a web page in the default browser"""
+    if urlsplit(name).scheme.lower() not in URL_SCHEMES:
+        debug.dprint("LOADERS: load_web_page(); not a web page: '%s'" % name)
+        return
     debug.dprint("LOADERS: load_web_page(); starting browser thread")
-    browser = web_page(name)
-    browser.start()
-    return
+    # quit even if this thread is still running
+    threading.Thread(target=open_browser, args=(name,), daemon=True).start()
 
 def load_help_page(name):
     """Load a locale-specific help page with the default browser."""
     debug.dprint("LOADERS: load_help_page: %s" % name)
-    lc = config.Prefs.globals.LANG
-    if not lc: lc = "en"
     helpdir = os.path.join(config.Prefs.DATA_PATH, 'help')
-    if os.access(os.path.join(helpdir, lc, name), os.R_OK):
-        pagename = "file://" + os.path.join(helpdir, lc, name)
-    elif os.access(os.path.join(helpdir, lc.split('_')[0], name), os.R_OK):
-        pagename = "file://" + os.path.join(helpdir, lc.split('_')[0], name)
-    elif os.access(os.path.join(helpdir, "en", name), os.R_OK):
-        pagename = "file://" + os.path.join(helpdir, "en", name)
-    else:
-        debug.dprint(" * LOADERS: failed to find help file '%s' with LANG='%s'!" %
-            (name, config.Prefs.globals.LANG))
-        return False
-    load_web_page(pagename)
+    lc = config.Prefs.globals.LANG or "en"
+    for lang in (lc, lc.split('_')[0], "en", ""):
+        path = os.path.join(helpdir, lang, name)
+        if os.access(path, os.R_OK):
+            load_web_page("file://" + path)
+            return True
+    debug.dprint(" * LOADERS: failed to find help file '%s' with LANG='%s'!" % (name, lc))
+    return False
 
-class web_page(threading.Thread):
-    """Try to load a web page in the default browser"""
-    def __init__(self, name):
-        debug.dprint("LOADERS: web_page.__init__()")
-        threading.Thread.__init__(self)
-        self.name = name
-        self.setDaemon(1)  # quit even if this thread is still running
-
-    def run(self):
-        debug.dprint("LOADERS: web_page.run()")
-        if self.name == '' or self.name == None:
-            return
-        if config.Prefs.globals.use_custom_browser:
-            command = config.Prefs.globals.custom_browser_command
-            try:
-                browser = webbrowser.get(command)
-            except: # probably python-2.4 and failed to get a registered browser or
-                if '%s' not in command:  # '%s' probably wasn't in, so add it to get a generic browser
-                    command += ' %s'
-                browser = webbrowser.get(command)
-            try:
-                browser.open(self.name)
-            except:
-                debug.dprint("LOADERS: failed to open '%s' with browser command '%s'" % (self.name, command))
+def open_browser(name):
+    """open a web page with the browser from the preferences, or else with
+       the default browser"""
+    command = config.Prefs.globals.custom_browser_command
+    try:
+        if config.Prefs.globals.use_custom_browser and command:
+            if '%s' not in command:  # needed to get a generic browser
+                command += ' %s'
+            okay = webbrowser.get(command).open(name)
         else:
-            try:
-                gnome.url_show(self.name)
-            except:
-                debug.dprint("LOADERS: Gnome failed trying to open: %s" %self.name)
-                try:
-                    webbrowser.open(self.name)
-                except:
-                    debug.dprint("LOADERS: webbrowser failed trying to open: %s  -- giving up" %self.name)
-                    pass
-        debug.dprint("LOADERS: Browser call_completed for: %s" %self.name)
-
-
+            okay = webbrowser.open(name)
+    except (webbrowser.Error, OSError, ValueError) as e:
+        debug.dprint("LOADERS: open_browser(); %s" % e)
+        okay = False
+    if not okay:
+        debug.dprint("LOADERS: failed to open '%s'" % name)

@@ -21,27 +21,20 @@
     Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 '''
 
-#import dummy_threading as _threading
-import _thread
 import threading
-from sys import stderr
 
 
 class CommonReader(threading.Thread):
     """ Common data reading class that works in a seperate thread """
     def __init__( self ):
         """ Initialize """
-        threading.Thread.__init__(self)
+        threading.Thread.__init__(self, daemon=True)  # quit even if thread is still running
         # for keeping status
         self.count = 0
         # we aren't done yet
         self.done = False
         # cancelled will be set when the thread should stop
         self.cancelled = False
-        # quit even if thread is still running
-        self.setDaemon(1)
-        print("threading.enumerate() = ",threading.enumerate(), file=stderr)
-        print("this thread is :", _thread.get_ident(), ' current thread ', threading.currentThread(), file=stderr)
 
     def please_die( self ):
         """ Tell the thread to die """
