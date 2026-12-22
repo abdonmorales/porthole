@@ -59,7 +59,7 @@ from porthole.terminal.constants import (
     TAB_QUEUE,
 )
 from porthole.utils import debug
-from porthole.utils.utils import get_treeview_selection
+from porthole.utils.utils import get_treeview_selection, resume_command
 
 
 class QueueModel(Gtk.ListStore):
@@ -147,6 +147,8 @@ class TerminalQueue:
         self.start_when_done = False
         # the last process that was started
         self.process_iter = None
+        # True if it is an emerge that has started to merge packages
+        self.merge_started = False
         self.clear()
         # catch clicks to the queue tree
         self.queue_tree.connect("cursor-changed", self.clicked)
@@ -196,7 +198,7 @@ class TerminalQueue:
                             "but it has been killed. Would you like to resume the emerge?")
                 result = self.resume_dialog(message)
                 if result == Gtk.ResponseType.YES: # Resume
-                    self.append_to_command(" --resume")
+                    self.change_to_resume()
                 elif result != Gtk.ResponseType.ACCEPT: # Cancel
                     return False
                 restart = True
@@ -311,6 +313,7 @@ class TerminalQueue:
         self.refresh()
         debug.dprint("TERM_QUEUE: There are pending processes, running now..id = " + str(self.process_id) + ". [" + command + "]" )
         self.task_completed = False
+        self.merge_started = False
         self.set_process(EXECUTE)
         self._run(command, self.process_id)
 
@@ -522,22 +525,25 @@ class TerminalQueue:
     def set_menu_state( self ):
         self.skip_queue_menu.set_sensitive(self.next_iter() is not None)
 
-    def append_to_command(self, options):
-        """add options to the command of the current process"""
-        self.queue_model.set_value(self.process_iter, self.queue_model.column['command'],
-                                   self.get_command() + options)
+    def change_to_resume(self, options=''):
+        """change the command of the current process to resume what it was doing"""
+        # emerge saves its list of packages when it starts to merge them. Before
+        # that it would resume an older list, so run the same command again.
+        if self.merge_started:
+            self.queue_model.set_value(self.process_iter, self.queue_model.column['command'],
+                                       resume_command(self.get_command(), options))
 
     def resume( self, *widget):
         """ Resume killed process """
         # add resume to the command only if the killed process was not removed from the queue
         if self.killed_id:
-            self.append_to_command(" --resume")
+            self.change_to_resume()
         self.start(False)
 
     def resume_skip_first(self, widget):
         """ Resume killed process, skipping first package """
         if self.killed_id:
-            self.append_to_command(" --resume --skipfirst")
+            self.change_to_resume(" --skipfirst")
         self.start(False)
 
     def set_btn_menus( self ):

@@ -59,6 +59,7 @@
 ###############################################################################
 
 import os
+import re
 import sys
 import tempfile
 from xml.dom.minidom import getDOMImplementation, parse
@@ -191,6 +192,8 @@ class XMLManager:
         # to use the .createTextNode() & appendChild() methods
 
         elif isinstance(value, str):
+            # XML can not contain control characters, the file could not be read
+            value = re.sub(r'[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]', '', value)
             if value:
                 node.appendChild(self.__dom.createTextNode(value))
 

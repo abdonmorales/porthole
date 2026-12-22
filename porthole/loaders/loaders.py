@@ -26,6 +26,7 @@ import os
 import threading
 import webbrowser
 from gettext import gettext as _
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from porthole import config
@@ -35,8 +36,9 @@ from porthole.utils import debug
 # names of the files that load_textfile() can load
 TEXTFILES = {"changelog": "ChangeLog", "version_ebuild": "ebuild"}
 
-# types of links that may be opened, the homepages come from the ebuilds
-URL_SCHEMES = ("http", "https", "ftp", "file")
+# types of links that may be opened. The homepages come from the ebuilds, so
+# local files are not allowed: they could be opened by any program.
+URL_SCHEMES = ("http", "https", "ftp")
 
 def get_textfile(path):
     debug.dprint("LOADERS: get_textfile(): loading from: " + path)
@@ -93,7 +95,14 @@ def load_web_page(name):
     if urlsplit(name).scheme.lower() not in URL_SCHEMES:
         debug.dprint("LOADERS: load_web_page(); not a web page: '%s'" % name)
         return
-    debug.dprint("LOADERS: load_web_page(); starting browser thread")
+    start_browser(name)
+
+def load_local_page(path):
+    """Show a file that belongs to porthole or portage in the default browser"""
+    start_browser(Path(path).as_uri())
+
+def start_browser(name):
+    debug.dprint("LOADERS: start_browser(); starting browser thread")
     # quit even if this thread is still running
     threading.Thread(target=open_browser, args=(name,), daemon=True).start()
 
@@ -105,7 +114,7 @@ def load_help_page(name):
     for lang in (lc, lc.split('_')[0], "en", ""):
         path = os.path.join(helpdir, lang, name)
         if os.access(path, os.R_OK):
-            load_web_page("file://" + path)
+            load_local_page(path)
             return True
     debug.dprint(" * LOADERS: failed to find help file '%s' with LANG='%s'!" % (name, lc))
     return False

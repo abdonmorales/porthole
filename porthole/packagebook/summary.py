@@ -35,7 +35,7 @@ from porthole import backends, config, db
 from porthole.backends.utilities import abs_flag, abs_list, filter_flags, get_reduced_flags, reduce_flags
 from porthole.backends.version_sort import ver_sort
 from porthole.db.user_configs import CONFIG_MASK_ATOMS
-from porthole.loaders.loaders import load_web_page
+from porthole.loaders.loaders import load_local_page, load_web_page
 from porthole.utils import debug, utils
 
 portage_lib = backends.portage_lib
@@ -66,7 +66,7 @@ class Summary(Gtk.TextView):
         tagtable = self.create_tag_table()
         self.buffer = Gtk.TextBuffer(tag_table=tagtable)
         self.set_buffer(self.buffer)
-        self.license_dir = "file://"+ portage_lib.settings.portdir + "/licenses/"
+        self.license_dir = portage_lib.settings.portdir + "/licenses/"
         self.package = None
         self.ebuild = None
         self.config_types = db.userconfigs.get_types()
@@ -208,7 +208,10 @@ class Summary(Gtk.TextView):
     def on_url_event(self, tag, widget, event, iter):
         """ Catch when the user clicks the URL """
         if event.type == Gdk.EventType.BUTTON_RELEASE:
-            load_web_page(tag.url)
+            if tag.local:
+                load_local_page(tag.url)
+            else:
+                load_web_page(tag.url)
 
     def on_mouse_motion(self, widget, event, data = None):
         # we need to ask for the position, or we won't get any more events
@@ -245,11 +248,12 @@ class Summary(Gtk.TextView):
             if tag: buffer.insert_with_tags_by_name(iter, text, tag)
             else: buffer.insert(iter, text)
 
-        def append_url(text, url, colour):
+        def append_url(text, url, colour, local=False):
             """ Append URL to textbuffer and connect an event """
             # the tag has no name, as the same url can be shown twice
             tag = self.buffer.create_tag(None, foreground=colour)
             tag.url = url
+            tag.local = local
             tag.connect("event", self.on_url_event)
             self.url_tags.append(tag)
             self.buffer.insert_with_tags(self.buffer.get_end_iter(), text, tag)
@@ -465,7 +469,10 @@ class Summary(Gtk.TextView):
                     if license not in ["||","(",")"] and not license.endswith("?"):
                         if x > 0:
                             append( ', ')
-                        append_url(license, self.license_dir + license, "blue")
+                        if "/" in license:  # it is not the name of a license
+                            append(license)
+                        else:
+                            append_url(license, self.license_dir + license, "blue", local=True)
                         x += 1
                 nl()
 

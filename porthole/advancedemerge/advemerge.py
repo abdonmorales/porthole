@@ -459,7 +459,7 @@ class AdvancedEmergeDialog:
         # Build use flag string
         use_flags = self.get_use_flags()
         if len(use_flags) > 0:
-            use_flags = 'USE="' + use_flags + '" '
+            use_flags = utils.shell_variable('USE', use_flags) + ' '
             self.btnPkgUse.set_sensitive(True)
             self.btnMakeConf.set_sensitive(True)
         else:
@@ -469,7 +469,7 @@ class AdvancedEmergeDialog:
         # Build accept keyword string
         accept_keyword = self.get_keyword()
         if len(accept_keyword) > 0:
-            accept_keyword = "ACCEPT_KEYWORDS='" + accept_keyword + "' "
+            accept_keyword = utils.shell_variable('ACCEPT_KEYWORDS', accept_keyword, "'") + ' '
             self.btnPkgKeywords.set_sensitive(True)
         else:
             self.btnPkgKeywords.set_sensitive(False)
