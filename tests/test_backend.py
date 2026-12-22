@@ -54,6 +54,16 @@ def test_unknown_package(portagelib):
     assert package.get_properties().description == ""
 
 
+def test_hard_masked(portagelib):
+    config = portagelib.settings.settings
+    names = [name for name in portagelib.get_allnodes() if name in config.pmaskdict]
+    assert names
+    masked = {name: portagelib.get_hard_masked(name) for name in names}
+    assert any(all_masked for all_masked, still_masked in masked.values())
+    for all_masked, still_masked in masked.values():
+        assert set(still_masked) <= set(all_masked)
+
+
 def test_dependency_atoms(portagelib):
     from porthole.packagebook.depends import atomize_depends_list
 

@@ -239,12 +239,13 @@ def get_hard_masked(full_name):
        second one is without those that are unmasked by package.unmask"""
     full_name = str(full_name)
     masked = []
-    for atom in settings.settings.pmaskdict.get(full_name) or ():
+    # the atoms are not strings in newer versions of portage
+    for atom in map(str, settings.settings.pmaskdict.get(full_name) or ()):
         # an entry like -cat/package removes a mask from a parent profile
         if not atom.startswith('-'):
             masked += [cpv for cpv in xmatch("match-all", atom) if cpv not in masked]
     unmasked = set()
-    for atom in settings.settings.punmaskdict.get(full_name) or ():
+    for atom in map(str, settings.settings.punmaskdict.get(full_name) or ()):
         if not atom.startswith('-'):
             unmasked.update(xmatch("match-all", atom))
     return masked, [cpv for cpv in masked if cpv not in unmasked]

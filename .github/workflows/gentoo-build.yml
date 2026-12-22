@@ -55,18 +55,13 @@ jobs:
             ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:sha-${{ github.sha }} \
             sh -c "
               python -m pytest tests/ -v -ra &&
-              python -c \"
-                import gi
-                gi.require_version('Gtk', '3.0')
-                from gi.repository import Gtk, Gdk, GdkPixbuf, GLib
-                print('GTK version:', Gtk.get_major_version(), Gtk.get_minor_version())
-                import portage
-                print('Portage version:', portage.VERSION)
-                print('All imports OK')
-              \" &&
+              python -c 'import gi; gi.require_version(\"Gtk\", \"3.0\"); from gi.repository import Gtk; print(\"GTK\", Gtk.get_major_version(), Gtk.get_minor_version())' &&
+              python -c 'import portage; print(\"Portage\", portage.VERSION)' &&
               python -m build &&
-              pip install dist/porthole-*.whl &&
-              python -c 'from porthole.version import version; print(\"Porthole\", version)'
+              pip install --break-system-packages dist/porthole-*.whl &&
+              cd / &&
+              python -c 'from porthole.version import version; print(\"Porthole\", version)' &&
+              porthole --version
             "
 
       - name: Upload build artifacts

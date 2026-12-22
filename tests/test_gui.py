@@ -140,6 +140,9 @@ def test_advanced_emerge(window, monkeypatch):
     select(window, "sys-apps", "portage")
     commands = []
     dialog = advemerge.AdvancedEmergeDialog(window.packagebook.package, lambda *args: commands.append(args), None)
+    # which version is the recommended one depends on the ebuild repository
+    stable = [i for i, ver in enumerate(dialog.verList) if ver["stable"] and dialog.arch in ver["keywords"]]
+    dialog.combobox.set_active(stable[-1])
     run_for(0.2)
     button, flag = dialog.ufList[0]
     button.set_active(not button.get_active())
