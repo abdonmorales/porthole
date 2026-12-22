@@ -122,7 +122,6 @@ Please include the version of Porthole you experienced the bug in.
 ## Contact
 
 - Repository: https://github.com/abdonmorales/porthole
-- Abdon Morales (current lead): [@abdonmorales](https://github.com/abdonmorales)
 - Brian Dolbec (original lead): dol-sen@users.sourceforge.net
 
 ### Original Authors (inactive/retired)
@@ -130,6 +129,12 @@ Please include the version of Porthole you experienced the bug in.
 - Fredrik Arnerup (inactive)
 - Daniel G. Taylor (retired)
 - William F. Wheeler (retired)
+
+### Contributors
+
+- Abdon Morales ([@abdonmorales](https://github.com/abdonmorales))
+
+See [AUTHORS](AUTHORS) for the full list.
 
 ## License
 

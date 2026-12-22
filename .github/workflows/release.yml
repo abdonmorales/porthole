@@ -50,14 +50,14 @@ jobs:
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE pkgmetadata SYSTEM "https://www.gentoo.org/dtd/metadata.dtd">
           <pkgmetadata>
-            <!-- maintainer-needed -->
+            <maintainer type="person">
+              <email>dol-sen@users.sourceforge.net</email>
+              <name>Brian Dolbec</name>
+            </maintainer>
             <longdescription>
               Porthole is a GTK+ frontend for Gentoo's Portage package management system.
             </longdescription>
             <upstream>
-              <maintainer status="active">
-                <name>Abdon Morales</name>
-              </maintainer>
               <bugs-to>https://github.com/abdonmorales/porthole/issues</bugs-to>
               <remote-id type="github">abdonmorales/porthole</remote-id>
             </upstream>
