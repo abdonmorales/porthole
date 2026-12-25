@@ -40,13 +40,17 @@ try:
     import portage
     import portage.const as portage_const
     from _emerge.actions import load_emerge_config
-    from portage.dep import Atom, match_from_list
+    from portage.dep import Atom, match_from_list, use_reduce
     from portage.exception import InvalidAtom, InvalidDependString, PortageException
 except ImportError as e:
     sys.exit(_('Could not find portage module.\n'
          'Are you sure this is a Gentoo system?') + '\n%s' % e)
 
 debug.dprint("PORTAGELIB: portage version = " + portage.VERSION)
+
+
+# the variables with the dependencies of a package
+DEPEND_KEYS = ("RDEPEND", "PDEPEND", "IDEPEND", "DEPEND", "BDEPEND")
 
 
 def run_set_config(callback=None, **options):
@@ -197,6 +201,32 @@ def get_installed_dep(dep, use):
     except PortageException as e:
         debug.dprint("PORTAGELIB: get_installed_dep(); '%s': %s: %s" % (dep, type(e).__name__, e))
         return []
+
+def get_dependents(full_name):
+    """Returns the installed packages that depend on an installed package, a
+    sorted list of (ebuild, dependency, [names of the dependency variables])"""
+    installed = set(get_installed(full_name))
+    if not installed:
+        return []
+    vardb = settings.vartree.dbapi
+    found = {}
+    for cpv in vardb.cpv_all():
+        if cpv in installed:
+            continue
+        try:
+            eapi, use, *depends = vardb.aux_get(cpv, ["EAPI", "USE", *DEPEND_KEYS])
+            use = use.split()
+            for key, depend in zip(DEPEND_KEYS, depends, strict=True):
+                if full_name not in depend:  # parsing it takes much longer
+                    continue
+                for dep in use_reduce(depend, uselist=use, eapi=eapi, flat=True):
+                    # not || or a blocker, and skip e.g. cat/package-data
+                    if (not dep.startswith(("|", "!")) and get_full_name(dep) == full_name
+                            and installed.intersection(get_installed_dep(dep, use))):
+                        found.setdefault((str(cpv), dep), []).append(key)
+        except (OSError, KeyError, PortageException) as e:  # it could be unmerged now
+            debug.dprint("PORTAGELIB: get_dependents(); '%s': %s: %s" % (cpv, type(e).__name__, e))
+    return sorted((cpv, dep, keys) for (cpv, dep), keys in found.items())
 
 def xmatch(*args, **kwargs):
     """Pass arguments on to portage's caching match function.

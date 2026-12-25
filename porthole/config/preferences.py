@@ -85,6 +85,8 @@ class PortholePreferences:
 
         home = get_user_home_dir()
         self.__PFILE = home + "/.porthole/prefs.xml"
+        # the commands that are left in the terminal queue
+        self.QUEUE_FILE = home + "/.porthole/queue.json"
 
         # check if directory exists, if not create it
         if not os.access(home + "/.porthole", os.F_OK):

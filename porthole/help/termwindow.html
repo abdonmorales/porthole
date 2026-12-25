@@ -105,7 +105,9 @@ Figure 1. Porthole Terminal Window
   </li>
   <li><u>Resume</u> - Start the next queue command when the terminal is ready for it. 
   </li>
-  <li><u>Timer</u> - (not yet coded) Set a timer to start and stop sending queued commands to the process terminal. 
+  <li><u>Timer</u> - Set the times to start and to pause the queue. The queue waits until the
+time to start it. A command that is running at the time to pause will finish, but the next one will not start.
+Porthole has to stay open for this.
   </li>
   <li><u>Move Up</u> - Move the selected queue item up one position. 
   </li>
@@ -277,6 +279,12 @@ your system may not look exactly like this.  The following descriptions
   <li>Waiting to run - no icon
   </li>
 </ul>
+
+<p>
+Porthole saves the commands that are left in the queue. &nbsp;If it is closed or
+crashes before they were run, it offers to put them back in the queue the next
+time that you start it. &nbsp;The queue is paused then, so you can look at it first.
+</p>
 
 
 <hr>

@@ -102,3 +102,37 @@ def test_root_prefix(prefs, monkeypatch):
     assert not utils.pretend_check('USE="a -cups" emerge app-portage/porthole')
     monkeypatch.setattr(prefs.globals, "su", "sudo")
     assert utils.su_command(["x", "a b", "$(id)"]).endswith("x 'a b' '$(id)'")
+
+
+def test_dependents(portagelib):
+    dependents = portagelib.get_dependents("sys-libs/glibc")
+    assert dependents == sorted(dependents)
+    for ebuild, dependency, keys in dependents:
+        assert portagelib.get_full_name(ebuild) != "sys-libs/glibc"
+        assert portagelib.get_full_name(dependency) == "sys-libs/glibc"
+        assert set(keys) <= set(portagelib.DEPEND_KEYS)
+    assert portagelib.get_dependents("app-misc/does-not-exist") == []
+
+
+def test_git_changelog(portagelib, tmp_path):
+    import shutil
+    import subprocess
+
+    from porthole.loaders.changelog import read_git_log
+
+    if not shutil.which("git"):
+        pytest.skip("git is not installed")
+
+    def git(*args):
+        subprocess.run(["git", "-c", "user.name=Me", "-c", "user.email=me@example.org", *args], cwd=tmp_path, check=True)
+
+    assert read_git_log(str(tmp_path), "a/b") == ""
+    git("init", "-q")
+    for name in ("a/b", "a/c"):
+        (tmp_path / name).mkdir(parents=True)
+        (tmp_path / name / "x.ebuild").touch()
+        git("add", ".")
+        git("commit", "-q", "-m", name + ": new package", "-m", "More about it")
+    log = read_git_log(str(tmp_path), "a/b")
+    assert "Me:\n  a/b: new package\n\n  More about it" in log
+    assert "a/c" not in log

@@ -66,7 +66,7 @@
       package.mask
    Perhaps some of this could be included in a preferences dialog
 
- * Ability to save an emerge list and perform the emerge at a later date
+* Done, Ability to save an emerge list and perform the emerge at a later date
    This could also be saved on disk before an emerge, to be resumed in the
    case of a crash.
    (see RFE [974902, 1081511, 1112457], bug [1112449, 1112459])
@@ -82,7 +82,7 @@
    Fix webbrowser choice, add "copy link" option in summary (bug [908237])
    Porthole needs to do more work to open the default browser.
 
-  * Way of seeing what installed packages depend on a certain package.
+* Done, Way of seeing what installed packages depend on a certain package.
 
  * Indication of unstable packages in package view (bug [1222366])
 

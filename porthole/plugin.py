@@ -78,6 +78,10 @@ class PluginManager:
     def del_package_tab(self, *args):
         return self.porthole_instance.del_plugin_package_tab(*args)
 
+    def run_command(self, name, command):
+        """run a command in the terminal window, or put it in the queue"""
+        self.porthole_instance.process_manager.add(name, command, None, _("Porthole Main Window"))
+
     def destroy(self):
         for i in self.plugins:
             i.event("unload")

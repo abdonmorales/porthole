@@ -1,4 +1,27 @@
 
+0.8.0:
+    * The timer of the terminal queue works.  It starts the queue and pauses it again at the times
+      that you set.
+
+    * The Queue button in the main window works.  It has a menu to start or pause the queue, to
+      set the timer and to show the queue, also before anything was added to it.
+
+    * The commands that are left in the queue are saved.  If Porthole was closed or crashed it
+      offers to put them back in the queue, paused, the next time it is started.
+
+    * New "Needed by" tab with the installed packages that depend on the selected package.
+
+    * The Changelog tab works again.  Gentoo does not have ChangeLog files anymore, so it shows the
+      latest changes from the git history of the ebuild repository.  For the Gentoo repository
+      these are downloaded from gitweb.gentoo.org when the tab is opened.
+
+    * New etc-update plugin to merge configuration files.  It replaces the etc-proposals plugin.
+      That one and the profuse plugin were for programs that are not in Gentoo anymore.
+
+    * A killed command does not start again by itself if commands were added after it.
+
+    * The commands in a paused queue stay there when the terminal window is closed.
+
 0.7.2:
     * Porthole starts again.  It looked for the removed libglade library and stopped if it was
       not installed, and saving the package descriptions stopped with an error.

@@ -29,12 +29,14 @@ from gettext import gettext as _
 
 from gi.repository import Gtk
 
+from porthole.loaders.changelog import ChangelogLoader
 from porthole.loaders.loaders import load_installed_files, load_textfile
 from porthole.packagebook.summary import Summary
 from porthole.utils import debug
 from porthole.utils.dispatcher import Dispatcher
 from porthole.utils.glade import load_glade
 from porthole.views.depends import DependsView
+from porthole.views.needed_by import NeededByView
 
 
 class PackageNotebook:
@@ -47,7 +49,7 @@ class PackageNotebook:
         self.plugin_package_tabs = plugin_package_tabs
         self.notebook = self.wtree.get_object("notebook")
         self.installed_window = self.wtree.get_object("installed_files_scrolled_window")
-        self.changelog = self.wtree.get_object("changelog").get_buffer()
+        self.changelog = ChangelogLoader(self.wtree.get_object("changelog").get_buffer())
         self.installed_files = self.wtree.get_object("installed_files").get_buffer()
         self.ebuild = self.wtree.get_object("ebuild").get_buffer()
         # summary view
@@ -59,6 +61,9 @@ class PackageNotebook:
         self.deps_view = DependsView(self.new_notebook, parent_name, list(parent_tree), Dispatcher(self.callbacks["action_callback"]))
         self.dep_window = {'window': None, 'notebook': None, 'callback': None, 'label': None, 'tooltip': None, 'tree': '', 'depth': 0}
         self.wtree.get_object("dependencies_scrolled_window").add(self.deps_view)
+        # setup the list of packages that need this one
+        self.needed_by_view = NeededByView(self.callbacks["action_callback"])
+        self.wtree.get_object("needed_by_scrolled_window").add(self.needed_by_view)
         self.notebook.connect("switch-page", self.notebook_changed)
         self.reset_tabs()
 
@@ -73,7 +78,8 @@ class PackageNotebook:
 
     def reset_tabs(self):
         """set notebook tabs to load new package info"""
-        self.loaded = {"deps": False, "changelog": False, "installed": False, "ebuild": False}
+        self.loaded = {"deps": False, "changelog": False, "installed": False, "ebuild": False,
+                       "needed_by": False}
         self.loaded_version= {"ebuild" : None, "installed": None, "deps": None}
 
     def notebook_changed(self, widget, pointer, index):
@@ -92,7 +98,7 @@ class PackageNotebook:
         elif index == 2:
             if not self.loaded["changelog"]:
                 # fill in the change log
-                load_textfile(self.changelog, package, "changelog")
+                self.changelog.load(package)
                 self.loaded["changelog"] = True
         elif index == 3:
             debug.dprint("PackageNotebook notebook_changed(); load installed files for: " + str(self.summary.ebuild))
@@ -107,6 +113,10 @@ class PackageNotebook:
                 load_textfile(self.ebuild, package, "version_ebuild", self.summary.ebuild)
                 self.loaded["ebuild"] = True
                 self.loaded_version["ebuild"] = self.summary.ebuild
+        elif index == 5:
+            if not self.loaded["needed_by"]:
+                self.needed_by_view.fill(package)
+                self.loaded["needed_by"] = True
         else:
             for i in self.plugin_package_tabs:
                 #Search through the plugins dictionary and select the correct one.
@@ -119,7 +129,8 @@ class PackageNotebook:
         self.package = None
         self.summary.update_package_info(None)
         self.deps_view.clear()
-        self.changelog.set_text('')
+        self.changelog.clear()
+        self.needed_by_view.clear()
         self.installed_files.set_text('')
         self.ebuild.set_text('')
 

@@ -74,7 +74,7 @@ def test_select_package(window):
     assert book.package.full_name == "sys-apps/portage"
     assert "sys-apps/portage" in text(book.summary.buffer)
     assert window.widget["btn_unmerge"].get_sensitive()
-    for page in range(1, 5):
+    for page in range(1, 6):
         book.notebook.set_current_page(page)
         run_for(0.2)
     assert "/usr/bin/emerge" in text(book.installed_files)
@@ -229,3 +229,214 @@ def test_resume(window):
     queue.change_to_resume(" --skipfirst")
     assert queue.get_command() == "emerge --resume --skipfirst"
     window.process_manager.window.hide()
+
+
+@pytest.fixture
+def queue(window):
+    """an empty queue that is paused"""
+    manager = window.process_manager
+    queue = manager.get_queue()
+    wait_for(lambda: manager.task_completed and queue.task_completed)
+    queue.pause()
+    queue.clear()
+    yield queue
+    queue.queue_timer.set()
+    queue.clear()
+    queue.restart()
+    wait_for(lambda: manager.task_completed and queue.task_completed)
+    manager.window.hide()
+
+
+def commands(queue):
+    return [command["command"] for command in queue.pending_commands()]
+
+
+def add(window, *commands):
+    for command in commands:
+        window.setup_command("test", command, run_anyway=True)
+
+
+def test_queue_button(window, queue):
+    button = window.wtree.get_object("btn_queue")
+    assert button.get_stock_id() == "gtk-media-pause"
+    add(window, "true 1", "true 2")
+    assert "2 commands" in button.get_child().get_tooltip_text()
+    button.emit("clicked")
+    run_for(0.2)
+    start, pause, timer, separator, show = window.queue_menu.get_children()
+    assert start.get_sensitive() and not pause.get_sensitive()
+    window.queue_menu.popdown()
+    start.activate()
+    wait_for(lambda: not commands(queue))
+    run_for(0.3)
+    assert button.get_stock_id() == "gtk-media-play"
+    assert "empty" in button.get_child().get_tooltip_text()
+
+
+def test_paused_commands_stay_when_the_window_is_closed(window, queue):
+    add(window, "true 1")
+    window.process_manager.window.hide()
+    assert not window.process_manager.window_visible
+    add(window, "true 2")
+    assert window.process_manager.window_visible
+    assert commands(queue) == ["true 1", "true 2"]
+
+
+def test_queue_timer(window, queue, monkeypatch):
+    import datetime
+
+    from porthole.dialogs import timer as dialogs_timer
+    from porthole.terminal import term_queue
+
+    queue.restart()
+
+    def answer(dialog):
+        dialog.start.check.set_active(True)
+        dialog.start.hour.set_value(3)
+        dialog.start.minute.set_value(5)
+        dialog.pause.check.set_active(True)
+        dialog.pause.hour.set_value(2)
+        run_for(0.1)
+        return -5  # OK
+
+    monkeypatch.setattr(dialogs_timer.TimerDialog, "run", answer)
+    assert term_queue.ask_times is dialogs_timer.ask_times
+    queue.timer()
+    timer = queue.queue_timer
+    assert queue.queue_paused
+    assert (timer.start_at.hour, timer.start_at.minute, timer.pause_at.hour) == (3, 5, 2)
+    assert timer.start_at < timer.pause_at < timer.start_at + datetime.timedelta(days=1)
+    add(window, "true timer")
+    window.process_manager.window.hide()
+    assert timer.check(timer.start_at - datetime.timedelta(seconds=1))
+    assert commands(queue) == ["true timer"]
+    assert timer.check(timer.start_at)
+    assert window.process_manager.window_visible
+    wait_for(lambda: not commands(queue))
+    assert not queue.queue_paused
+    assert not timer.check(timer.pause_at)
+    assert queue.queue_paused
+
+
+def test_killed_command_is_not_kept(window, queue):
+    queue.restart()
+    add(window, "sleep 50", "true 2")
+    run_for(0.5)
+    assert commands(queue) == ["sleep 50", "true 2"]
+    window.process_manager.kill_process()
+    wait_for(lambda: queue.task_completed)
+    assert commands(queue) == ["true 2"]
+    # it waits for the user, and does not start the killed command again
+    run_for(0.5)
+    assert queue.task_completed and queue.killed_id
+    queue.start(True)
+    wait_for(lambda: not commands(queue))
+
+
+def test_continue_while_a_killed_command_ends(window, queue):
+    queue.restart()
+    add(window, "trap 'sleep 1; exit' INT; sleep 50", "true 2")
+    run_for(0.5)
+    window.process_manager.kill_process()
+    assert not queue.task_completed
+    queue.start(True)
+    wait_for(lambda: not commands(queue) and queue.task_completed)
+
+
+def test_queue_is_restored(window, queue, monkeypatch):
+    from gi.repository import Gtk
+
+    from porthole import mainwindow
+
+    questions = []
+    answer = Gtk.ResponseType.YES
+    monkeypatch.setattr(mainwindow, "message_dialog", lambda *args: questions.append(args[-1]) or answer)
+    add(window, "true 1", "true 2")
+    saved = window.saved_queue.load()
+    assert [command["command"] for command in saved] == ["true 1", "true 2"]
+    # as if porthole had crashed
+    monkeypatch.setattr(queue, "changed_callback", None)
+    queue.clear()
+    queue.restart()
+    monkeypatch.undo()
+    monkeypatch.setattr(mainwindow, "message_dialog", lambda *args: questions.append(args[-1]) or answer)
+    window.restore_queue()
+    assert "true 1\ntrue 2" in questions[0]
+    assert queue.queue_paused
+    assert queue.pending_commands() == saved
+    # it is empty after they were run
+    queue.restart()
+    wait_for(lambda: not commands(queue))
+    assert window.saved_queue.load() == []
+    queue.pause()
+    add(window, "true 3")
+    answer = Gtk.ResponseType.NO
+    window.restore_queue()
+    assert window.saved_queue.load() == []
+
+
+def test_needed_by(window):
+    from gi.repository import Gtk
+
+    select(window, "sys-libs", "glibc")
+    book = window.packagebook
+    book.notebook.set_current_page(5)
+    run_for(0.2)
+    rows = [tuple(row) for row in book.needed_by_view.model]
+    assert len(rows) > 5
+    assert all(row[1] and "sys-libs/glibc" in row[2] for row in rows)
+    name = rows[0][0]
+    book.needed_by_view.row_activated(Gtk.TreePath(0), book.needed_by_view.get_column(0))
+    run_for(0.5)
+    assert name.startswith(book.package.full_name + "-")
+    book.notebook.set_current_page(0)
+
+
+def test_changelog(window, monkeypatch):
+    from porthole.loaders import changelog
+
+    loads = []
+
+    def download(url):
+        loads.append(url)
+        if len(loads) == 1:
+            raise OSError("no network")
+        return FEED
+
+    monkeypatch.setattr(changelog, "download", download)
+    monkeypatch.setattr(changelog, "read_git_log", lambda *args: "")
+    select(window, "app-editors", "nano")
+    book = window.packagebook
+    view = book.changelog.view
+    book.notebook.set_current_page(2)
+    wait_for(lambda: "no network" in text(view))
+    book.reset_tabs()
+    book.notebook.set_current_page(0)
+    book.notebook.set_current_page(2)
+    wait_for(lambda: "add 9.4" in text(view))
+    assert "app-editors/nano" in loads[1]
+    assert "log/app-editors/nano" in text(view)
+    book.reset_tabs()
+    book.notebook.set_current_page(0)
+    book.notebook.set_current_page(2)
+    assert "add 9.4" in text(view) and len(loads) == 2
+    book.notebook.set_current_page(0)
+
+
+FEED = b"""<feed xmlns='http://www.w3.org/2005/Atom'><title>x</title><entry>
+<title>app-editors/nano: add 9.4</title><updated>2026-12-18T23:29:57Z</updated>
+<author><name>A. Developer</name><email>a@example.org</email></author>
+<published>2026-12-17T23:29:57Z</published>
+<content type='text'>
+Closes: https://bugs.gentoo.org/1
+</content></entry></feed>"""
+
+
+def test_etc_update_plugin(window, queue):
+    plugin = window.plugin_manager.get_plugin("etc-update")
+    assert plugin.is_installed
+    plugin.event("enable")
+    window.plugin_menu.get_children()[0].activate()
+    assert "/usr/sbin/etc-update" in commands(queue)[0]
+    plugin.event("disable")
+    assert not window.plugin_menu.get_children()

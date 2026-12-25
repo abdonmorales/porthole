@@ -400,10 +400,11 @@
                 <child>
                   <object class="GtkToolButton" id="btn_queue">
                     <property name="visible">True</property>
-                    <property name="tooltip-text" translatable="yes">Not yet implemented in this window.                   Set the terminal queue status, ie. Start, Pause or Timer</property>
+                    <property name="tooltip-text" translatable="yes">Set the terminal queue status, ie. Start, Pause or Timer</property>
                     <property name="label" translatable="yes">Queue</property>
                     <property name="use_underline">True</property>
                     <property name="stock_id">gtk-media-play</property>
+                    <signal name="clicked" handler="on_queue_button"/>
                   </object>
                   <packing>
                     <property name="expand">False</property>
@@ -742,6 +743,29 @@
                     <property name="tab_fill">False</property>
                   </packing>
                 </child>
+                <child>
+                  <object class="GtkScrolledWindow" id="needed_by_scrolled_window">
+                    <property name="visible">True</property>
+                    <property name="can_focus">True</property>
+                    <property name="border_width">1</property>
+                    <property name="hscrollbar_policy">automatic</property>
+                    <property name="vscrollbar_policy">automatic</property>
+                    <property name="shadow_type">in</property>
+                  </object>
+                  <packing>
+                    <property name="position">5</property>
+                  </packing>
+                </child>
+                <child type="tab">
+                  <object class="GtkLabel" id="label_needed_by">
+                    <property name="label" translatable="yes">Needed by</property>
+                    <property name="tooltip-text" translatable="yes">The installed packages that depend on this package</property>
+                  </object>
+                  <packing>
+                    <property name="position">5</property>
+                    <property name="tab_fill">False</property>
+                  </packing>
+                </child>
               </object>
               <packing>
                 <property name="resize">True</property>
@@ -830,7 +854,6 @@
     </child>
   </object>
   <object class="GtkWindow" id="process_window">
-    <property name="visible">True</property>
     <property name="title" translatable="yes">Porthole Terminal</property>
     <property name="default_width">600</property>
     <property name="default_height">400</property>
@@ -1501,7 +1524,7 @@
                 <property name="visible">True</property>
                 <property name="can_focus">True</property>
                 <property name="receives_default">False</property>
-                <property name="tooltip-text" translatable="yes">Not yet implemented.                                     Set run times for commands in the queue</property>
+                <property name="tooltip-text" translatable="yes">Set the times to start and to pause the queue</property>
                 <child>
                   <object class="GtkImage" id="timer_button_img">
                     <property name="visible">True</property>

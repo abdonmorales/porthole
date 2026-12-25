@@ -34,7 +34,7 @@ from porthole.backends import portage_lib
 from porthole.utils import debug
 
 # names of the files that load_textfile() can load
-TEXTFILES = {"changelog": "ChangeLog", "version_ebuild": "ebuild"}
+TEXTFILES = {"version_ebuild": "ebuild"}
 
 # types of links that may be opened. The homepages come from the ebuilds, so
 # local files are not allowed: they could be opened by any program.
@@ -51,10 +51,7 @@ def load_textfile(view, package, mode, version = None):
         path = ''
         if package:
             debug.dprint("LOADERS; load_textfile(): %s for '%s', version = %s" % (mode, package.full_name, version))
-            if mode == "changelog":
-                path = portage_lib.get_package_file(package.full_name, "ChangeLog")
-            else:
-                path = portage_lib.get_path(version)
+            path = portage_lib.get_path(version)
         else:
             debug.dprint("LOADERS: No package sent to load_textfile()!")
         if not path:

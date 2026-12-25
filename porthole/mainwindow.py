@@ -46,6 +46,7 @@ from porthole.readers.deprecated import DeprecatedReader
 from porthole.readers.search import SearchReader
 from porthole.readers.sets import SetListReader
 from porthole.readers.upgradeables import UpgradableListReader
+from porthole.terminal.saved_queue import SavedQueue
 from porthole.terminal.terminal import ProcessManager
 from porthole.utils import debug, utils
 from porthole.utils.dispatcher import Dispatcher
@@ -108,6 +109,7 @@ class MainWindow:
             "on_view_refresh" : self.reload_view,
             "on_root_warning_clicked" : self.check_for_root,
             "on_configure_porthole" : self.configure_porthole,
+            "on_queue_button" : self.show_queue_menu,
         }
         self.wtree.connect_signals(callbacks)
         self.set_statusbar2("Starting")
@@ -180,6 +182,9 @@ class MainWindow:
         self.toolbar_expander.set_expand(True)
         # create and start our process manager
         self.process_manager = ProcessManager(utils.environment(), False)
+        self.process_manager.queue_changed = self.queue_changed
+        # what was left in the queue the last time
+        self.saved_queue = SavedQueue(config.Prefs.QUEUE_FILE)
         # populate the view_filter menu
         self.widget["view_filter_list"] = Gtk.ListStore(str)
         for i in [_("All Packages"), _("Installed Packages"), _("Search Results"), _("Upgradable Packages"),
@@ -197,6 +202,7 @@ class MainWindow:
             # hide warning toolbar widget if we have root or can escalate
             debug.dprint("MAINWINDOW: __init__(); hiding btn_root_warning")
             self.wtree.get_object("btn_root_warning").hide()
+        GLib.idle_add(self.restore_queue)
 
     def setup_plugins(self):
         #Plugin-related statements
@@ -308,7 +314,10 @@ class MainWindow:
 
     def action_callback(self, action = None, arg = None):
         debug.dprint("MAINWINDOW: action_callback(); caller = %s, action = '%s', arg = %s" %(arg['caller'], str(action), str(arg)))
-        if "adv_emerge" in action:
+        if action == "show package":
+            self.show_package(arg['full_name'])
+            return True
+        elif "adv_emerge" in action:
             if 'package' in arg:
                 package = arg['package']
             elif 'full_name' in arg:
@@ -442,7 +451,7 @@ class MainWindow:
             self.progress_done(False)
             self.reload = False
 
-    def setup_command(self, package_name, command, run_anyway=False):
+    def setup_command(self, package_name, command, run_anyway=False, sender=None):
         """Setup the command to run or not"""
         # these can be run by any user and don't change anything
         read_only = utils.pretend_check(command) or utils.help_check(command) or utils.info_check(command)
@@ -458,8 +467,73 @@ class MainWindow:
             callback = self.sync_callback
         else:
             callback = self.reload_db
-        self.process_manager.add(package_name, command, callback, _("Porthole Main Window"))
+        self.process_manager.add(package_name, command, callback, sender or _("Porthole Main Window"))
         return True
+
+    def show_queue_menu(self, button):
+        """callback for the queue toolbutton, shows a menu to control the terminal queue"""
+        queue = self.process_manager.get_queue()
+        menu = Gtk.Menu()
+        for label, callback, sensitive in [
+            (_("_Start the queue"), self.start_queue, queue.queue_paused),
+            (_("_Pause the queue"), queue.pause, not queue.queue_paused),
+            (_("Set the _timer..."), lambda widget: queue.timer(parent=self.mainwindow), True),
+            (None, None, False),
+            (_("Show the _queue"), lambda widget: self.process_manager.show_queue(), True),
+        ]:
+            if label is None:
+                item = Gtk.SeparatorMenuItem()
+            else:
+                item = Gtk.MenuItem(label=label, use_underline=True, sensitive=sensitive)
+                item.connect("activate", callback)
+            menu.append(item)
+        menu.show_all()
+        menu.attach_to_widget(button)
+        menu.popup_at_widget(button, Gdk.Gravity.SOUTH_WEST, Gdk.Gravity.NORTH_WEST, None)
+        self.queue_menu = menu
+
+    def start_queue(self, widget):
+        """continue with the commands in the queue"""
+        queue = self.process_manager.get_queue()
+        if queue.pending_commands():
+            self.process_manager.window.present()
+        queue.restart()
+
+    def queue_changed(self):
+        """the terminal queue or its status has changed"""
+        button = self.wtree.get_object("btn_queue")
+        queue = self.process_manager.process_queue
+        button.set_stock_id("gtk-media-pause" if queue.queue_paused else "gtk-media-play")
+        button.set_tooltip_text(self.process_manager.queue_status())
+        self.saved_queue.save(queue.pending_commands())
+
+    def restore_queue(self):
+        """offer to put the commands back in the queue that were left in it when porthole ended"""
+        commands = self.saved_queue.load()
+        if not commands:
+            return False
+        lines = [command["command"] for command in commands[:10]]
+        if len(commands) > len(lines):
+            lines.append("...")
+        result = message_dialog(self.mainwindow, Gtk.MessageType.QUESTION, Gtk.ButtonsType.YES_NO,
+                                _("These commands were left in the queue when Porthole was closed:\n\n%s\n\n"
+                                  "Do you want to put them back in the queue? "
+                                  "It will be paused until you start it.") % "\n".join(lines))
+        if result != Gtk.ResponseType.YES:
+            self.saved_queue.save([])
+            return False
+        self.process_manager.get_queue().pause()
+        for command in commands:
+            self.setup_command(command["name"], command["command"], run_anyway=True, sender=command["sender"])
+        self.process_manager.show_queue()
+        return False
+
+    def show_package(self, full_name):
+        """select an installed package in the views"""
+        if self.widget["view_filter"].get_active() not in [SHOW_ALL, SHOW_INSTALLED]:
+            self.widget["view_filter"].set_active(SHOW_INSTALLED)
+        category, name = full_name.split("/")
+        self.select_category_package(category, name, self.widget["view_filter"].get_active())
 
     def add_root_prefix(self, command, sudo=False):
         """return the command with the prefix to run it as root if it is needed"""
@@ -1101,6 +1175,13 @@ class MainWindow:
     def confirm_delete(self, widget = None, *event):
         """Check that there are no running processes & confirm the kill before doing it"""
         if self.process_manager.task_completed:
+            timer = self.process_manager.window and self.process_manager.process_queue.queue_timer
+            if timer and timer.start_at and self.process_manager.process_queue.pending_commands():
+                message = timer.describe() + "\n\n" + _("It will not start if you close Porthole now, but the commands "
+                                                         "are kept for the next time. Close Porthole?")
+                if message_dialog(self.mainwindow, Gtk.MessageType.QUESTION, Gtk.ButtonsType.YES_NO,
+                                  message) != Gtk.ResponseType.YES:
+                    return True
             self.process_manager.allow_delete = True
             return False
         err = _("Confirm: Kill the Running Process in the Terminal")
