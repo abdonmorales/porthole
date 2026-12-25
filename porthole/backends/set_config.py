@@ -69,8 +69,7 @@ def make_conf_file(property=''):
     files = []
     for dirpath, dirnames, filenames in os.walk(path):
         dirnames[:] = [d for d in dirnames if not d.startswith('.')]
-        files += [os.path.join(dirpath, f) for f in filenames
-                  if not f.startswith('.') and not f.endswith(('~', '.bak'))]
+        files += [os.path.join(dirpath, f) for f in filenames if not f.startswith('.') and not f.endswith('~')]
     files.sort()
     for filename in reversed(files):  # portage uses the last definition
         if MakeConf(filename).has_property(property):
@@ -98,17 +97,21 @@ def get_configlines(filename):
         if the file did not exist then it initializes the list with a creation header"""
     if os.path.exists(filename):
         with open(filename, encoding='utf-8', errors='surrogateescape') as configfile:
-            return configfile.read().splitlines()
+            # splitlines() also splits at characters that do not end a line for
+            # portage, the rest of a comment would become an entry
+            lines = configfile.read().split('\n')
+            return lines if lines[-1] else lines[:-1]
     dprint("SET_CONFIG: get_configlines(); new file: %s" % filename)
     return header(filename)
 
-def write_file(filename, text):
-    """ replace the contents of the file, either completely or not at all """
+def write_file(filename, text, original=None):
+    """ replace the contents of the file, either completely or not at all. It
+        keeps its owner and mode, or gets those of the original """
     filename = os.path.realpath(filename)  # do not replace a link by a file
     directory = os.path.dirname(filename)
     os.makedirs(directory, exist_ok=True)
     try:
-        info = os.stat(filename)
+        info = os.stat(original or filename)
     except FileNotFoundError:
         info = None
     fd, tempname = tempfile.mkstemp(prefix='.porthole-', dir=directory)
@@ -146,6 +149,34 @@ def change_flags(line, add, remove):
         return None
     return ' '.join([atom] + flags) + ('  ' + sep + comment if sep else '')
 
+def add_entries(lines, entries, comment):
+    """ append the entries to the lines. A comment belongs to all the entries
+        until the next empty line, portage shows it as the reason of a mask """
+    block = []
+    for line in reversed(lines):
+        if line is not None:
+            if not line.strip():
+                break
+            block.append(line)
+    if block and (comment or any(line.startswith('#') for line in block)):
+        lines.append('')
+    if comment:
+        lines.append('# ' + comment)
+    lines.extend(entries)
+
+def remove_entry(lines, number):
+    """ remove a line, and the comment above it if that is only about this line """
+    lines[number] = None
+    start = number
+    while start > 0 and (lines[start - 1] or '').startswith('#'):
+        start -= 1
+    before = (lines[start - 1] or '') if start else ''
+    after = (lines[number + 1] or '') if number + 1 < len(lines) else ''
+    if number - start == 1 and before == '' and after == '':
+        lines[start] = None
+        if start:
+            lines[start - 1] = None
+
 def set_user_config(filename, name='', ebuild='', comment='', add=(), remove=()):
     """
     Adds <name> or <ebuild> to <filename> with flags <add>.
@@ -164,6 +195,7 @@ def set_user_config(filename, name='', ebuild='', comment='', add=(), remove=())
         if re.search(r'[\s#"\'\\$`]', item):
             print("SET_CONFIG: illegal value '%s'" % item, file=sys.stderr)
             return False
+    comment = ' '.join(comment.split())
     atom = name or ebuild
     lines = get_configlines(filename)
 
@@ -175,9 +207,13 @@ def set_user_config(filename, name='', ebuild='', comment='', add=(), remove=())
             if not words or words[0] != atom:
                 continue
             if atom in remove:
-                lines[number] = None
+                remove_entry(lines, number)
             elif not found:
                 lines[number] = change_flags(line, add, remove)
+                if lines[number] is None:
+                    remove_entry(lines, number)
+                elif comment:
+                    lines[number] = '# ' + comment + '\n' + lines[number]
             else:  # the flags were added to the first line
                 lines[number] = change_flags(line, (), [*add, *remove])
             found = True
@@ -186,9 +222,7 @@ def set_user_config(filename, name='', ebuild='', comment='', add=(), remove=())
     if atom:
         found = change(atom)
         if not found and add:
-            if comment:
-                lines.append('# ' + ' '.join(comment.split()))
-            lines.append(change_flags(atom, add, ()))
+            add_entries(lines, [change_flags(atom, add, ())], comment)
         elif not found and ebuild:
             # Probably tried to modify by ebuild but was listed by package.
             # Do a pass with the package name just in case
@@ -198,12 +232,11 @@ def set_user_config(filename, name='', ebuild='', comment='', add=(), remove=())
         for number, line in enumerate(lines):
             words = line.split()
             if words and words[0] in remove:
-                lines[number] = None
+                remove_entry(lines, number)
         present = {line.split()[0] for line in lines if line and line.split()}
         new = [item for item in add if item not in present]
-        if new and comment:
-            lines.append('# ' + ' '.join(comment.split()))
-        lines += new
+        if new:
+            add_entries(lines, new, comment)
     write_file(filename, ''.join(line + '\n' for line in lines if line is not None))
     return True
 
@@ -217,7 +250,8 @@ def set_make_conf(property, add=(), remove=(), replace=''):
     e.g. set_make_conf('USE', add=['gtk', 'gtk2'], remove=['-gtk', '-gtk2'])
     e.g. set_make_conf('PORTAGE_NICENESS', replace='15')
 
-    Returns True if successful, the old file is saved with a .bak extension.
+    Returns True if successful, the old file is saved with a .bak extension,
+    or .bak~ if make.conf is a directory.
     """
     dprint("SET_CONFIG: set_make_conf()")
     if not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', property):
@@ -296,7 +330,11 @@ class MakeConf:
                 content += '\n'
             content += new + '\n'
         if os.path.exists(self.path):
-            write_file(self.path + '.bak', self.data)
+            copy = self.path + '.bak'
+            if os.path.isdir(os.path.join(config_dir(), 'make.conf')):
+                copy += '~'  # portage reads all the other files in it, the old values would win
+            # there can be a password in it
+            write_file(copy, self.data, original=self.path)
         write_file(self.path, content)
         self.data = content
 

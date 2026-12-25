@@ -55,6 +55,7 @@ import os
 import re
 import signal
 from gettext import gettext as _
+from gettext import ngettext
 
 from gi.repository import Gdk, GLib, Gtk
 
@@ -110,6 +111,8 @@ class ProcessManager:
         self.killed_id = None
         # the window is not visible until a process is added
         self.window_visible = False
+        # called without arguments when the queue or its status has changed
+        self.queue_changed = None
         self.task_completed = True
         self.confirm = False
         self.status_text = ''
@@ -154,7 +157,8 @@ class ProcessManager:
             # clear text buffer and emerge queue, hide tabs
             self.clear_buffer(None)
             debug.dprint("TERMINAL: show_window(): buffers cleared... clearing queue model...")
-            self.process_queue.clear()
+            if not self.process_queue.queue_paused:
+                self.process_queue.clear()
             debug.dprint("TERMINAL: show_window(): queue model cleared")
             for tab in [TAB_WARNING, TAB_CAUTION, TAB_INFO]: #, TAB_QUEUE]:
                 self.term.hide_tab(tab)
@@ -170,6 +174,12 @@ class ProcessManager:
             #GLib.timeout_add(100, self.update)
             debug.dprint("TERMINAL: show_window(): returning")
             return True
+        self.create_window()
+        self.window.show()
+
+    def create_window(self):
+        """ Create the process window with an empty queue, it is not visible yet """
+        self.reset_buffer_update()
         # load the glade file
         self.wtree = load_glade("porthole.glade", "process_window")
         # these need to be before the callbacks
@@ -189,6 +199,7 @@ class ProcessManager:
         self.term = TerminalNotebook(self.notebook, self.wtree, self.set_statusbar)
         # queue init
         self.process_queue = TerminalQueue(self._run, self.reader, self.wtree, self.term, self.set_resume)
+        self.process_queue.changed_callback = self.queue_changed
 
         # setup the callbacks
         callbacks = {"on_process_window_destroy" : self.on_process_window_destroy,
@@ -225,19 +236,19 @@ class ProcessManager:
         # set the window title
         self.window.set_title(self.title)
         self.window.connect("window_state_event", self.new_window_state)
-        # flag that the window is now visible
-        self.window_visible = True
+        # keep track of whether the window is visible, the queue timer can also show it
+        self.window.connect("show", self.on_visibility_changed, True)
+        self.window.connect("hide", self.on_visibility_changed, False)
         self.window.connect('delete-event', self.confirm_delete)
 
         # set keyboard focus to process tab
         self.wtree.get_object("process_text").grab_focus()
         # set the custom timer icon
         #self.wtree.get_object('timer_button_img').set_from_file(config.Prefs.DATA_PATH + "pixmaps/porthole-clock-20x20.png")
-        self.timer_btn = self.wtree.get_object('timer_button')
-        self.timer_btn.set_sensitive(False)
+        # there is nothing to start in a log viewer
+        for name in ('timer_button', 'timer'):
+            self.wtree.get_object(name).set_sensitive(not self.log_mode)
         #self.wtree.get_object('timer_image').set_from_file(config.Prefs.DATA_PATH + "pixmaps/porthole-clock-20x20.png")
-        self.timer_menuitem = self.wtree.get_object('timer')
-        self.timer_menuitem.set_sensitive(False)
         # start the reader
         self.reader.start()
         GLib.timeout_add(100, self.update)
@@ -266,6 +277,37 @@ class ProcessManager:
             self.process_queue.new_window = True
 
         self.process_queue.add(name, command, callback, sender)
+
+    def get_queue(self):
+        """ returns the queue, also when no process was added to it yet """
+        if not self.window:
+            self.create_window()
+        return self.process_queue
+
+    def show_queue(self):
+        """ Show the window with the queue """
+        self.get_queue()
+        self.window.present()
+        self.notebook.set_current_page(self.notebook.page_num(self.term.queue_tab))
+
+    def queue_status(self):
+        """ returns a text that describes what the queue is doing """
+        if not self.window:
+            return _("The queue is empty.")
+        queue = self.process_queue
+        count = len(queue.pending_commands())
+        if not count:
+            text = _("The queue is empty.")
+        else:
+            text = ngettext("%d command is left in the queue.", "%d commands are left in the queue.", count) % count
+        if queue.queue_paused:
+            text += "\n" + _("It is paused.")
+        if queue.queue_timer.is_set():
+            text += "\n" + queue.queue_timer.describe()
+        return text
+
+    def on_visibility_changed(self, window, visible):
+        self.window_visible = visible
 
     def on_size_request(self, window, gbox):
         """ Store new size in prefs """
@@ -411,6 +453,9 @@ class ProcessManager:
                 return True
             debug.dprint("TERMINAL: confirm_delete(); confirmed")
             self.kill_process()
+            if not self.process_queue.queue_paused:
+                # the commands after it would not be started anymore
+                self.process_queue.clear()
         # hide the window. if retval is false it'll be destroyed soon.
         self.window.hide()
         self.window_visible = False
@@ -699,6 +744,9 @@ class ProcessManager:
             self.term.append(TAB_PROCESS, '^C')
             # reset resume to false since emerge had not been called yet
             self.set_resume(False)
+        elif not self.reader.waiting_for_password():
+            # the command went on without it, another program would get the password
+            debug.dprint("TERMINAL: do_password_popup: the process does not wait for the password anymore")
         else:
             self.password = password
             self.forward_password()

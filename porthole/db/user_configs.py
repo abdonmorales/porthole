@@ -27,6 +27,7 @@ from gettext import gettext as _
 from porthole import backends, config
 from porthole.backends import set_config
 from porthole.backends.utilities import read_bash, reduce_flags
+from porthole.dialogs.comment import ask_comment
 from porthole.dialogs.fileselector import FileSelector
 from porthole.utils import debug
 from porthole.utils.utils import is_root
@@ -263,13 +264,15 @@ class UserConfigs:
             return None
         return os.path.join(target_path, filename)
 
-    def set_user_config( self, mytype, name='', ebuild='', add='', remove='', callback=None, parent_window = None):
+    def set_user_config( self, mytype, name='', ebuild='', add='', remove='', callback=None, parent_window = None,
+                         comment=''):
         """
         Adds <name> or <ebuild> to the file for <mytype> with flags <add>.
         If an existing entry is found, items in <remove> are removed and <add> is added.
         
         If <name> and <ebuild> are not given then lines starting with something in
         remove are removed, and items in <add> are added as new lines.
+        The <comment> is written above the line.
         """
         if mytype not in CONFIG_TYPES:
             debug.dprint("USER_CONFIGS: set_user_config(): unsupported config mytype '%s'" % mytype)
@@ -292,11 +295,25 @@ class UserConfigs:
 
         # a file is replaced by a new one, so write access to the directory is needed
         if is_root() or os.access(os.path.dirname(file), os.W_OK):
-            okay = set_config.set_user_config(file, name, ebuild, '', add, remove)
+            okay = set_config.set_user_config(file, name, ebuild, comment, add, remove)
             finished()
             return okay
-        portage_lib.run_set_config(finished, file=file, name=name, ebuild=ebuild, add=add, remove=remove)
+        portage_lib.run_set_config(finished, file=file, name=name, ebuild=ebuild, comment=comment, add=add, remove=remove)
         return True
+
+    def ask_and_set(self, mytype, parent_window=None, **kwargs):
+        """like set_user_config(), but lets the user add a comment or cancel it"""
+        atom = kwargs.get('name') or kwargs.get('ebuild')
+        add = kwargs.get('add') or []
+        if isinstance(add, str):
+            add = add.split()
+        entry = ' '.join([atom, *add] if atom else add)
+        message = _("Add this to %(file)s?\n\n%(entry)s") % {
+            'file': CONFIG_FILES[CONFIG_TYPES.index(mytype)], 'entry': entry}
+        comment = ask_comment(parent_window or config.Mainwindow, message)
+        if comment is None:
+            return False
+        return self.set_user_config(mytype, parent_window=parent_window, comment=comment, **kwargs)
 
     def set_config_callback(self, mytype, file, callback):
         debug.dprint(" * USER_CONFIGS: set_config_callback():" )

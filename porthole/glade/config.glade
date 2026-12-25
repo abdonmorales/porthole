@@ -1464,7 +1464,7 @@
                             </child>
                             <child>
                               <object class="GtkCheckButton" id="emerge_blank1">
-                                <property name="label" translatable="yes">check_button</property>
+                                <property name="label">check_button</property>
                                 <property name="can_focus">True</property>
                                 <property name="receives_default">False</property>
                                 <property name="use_underline">True</property>

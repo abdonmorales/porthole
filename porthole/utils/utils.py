@@ -113,14 +113,16 @@ def resume_command(command, options=''):
     """ return the command to resume an emerge command that was stopped. It is
         returned unchanged if it is not one that merges packages """
     prefix, args = split_root_prefix(command)
-    match = re.match(r"""((?:env\s+)?(?:\w+=(?:'[^']*'|"[^"]*"|[^\s'"])*\s+)*emerge)(?=\s)(.*)""", args, re.DOTALL)
+    commands = config.Prefs.commands
+    match = re.match(r"""((?:env\s+)?(?:\w+=(?:'[^']*'|"[^"]*"|[^\s'"])*\s+)*(?:%s))(?=\s)(.*)"""
+                     % commands.merge_pattern(), args, re.DOTALL)
     # emerge does not accept package names together with --resume, it gets them
     # and the other options from the list that it saved
-    if (not match or re.search("[;&|<>`$()\n]", match.group(2)) or pretend_check(match.group(2))
+    if (not match or not commands.resume or re.search("[;&|<>`$()\n]", match.group(2)) or pretend_check(match.group(2))
             or re.search(r"\s(-[a-zA-Z]*[CcfFPs]|--(unmerge|prune|depclean|clean|fetch\S*|search\S*|sync|config))(\s|$)",
                          match.group(2))):
         return command
-    return prefix + match.group(1) + " --resume" + options
+    return prefix + match.group(1) + " " + commands.resume + options
 
 def su_command(argv):
     """ return the command string to run argv, a list of strings, as root
@@ -159,8 +161,17 @@ def can_gksu(specific=None):
 
 def get_treeview_selection( treeview, num = None):
         """Get the value of whatever is selected in a treeview,
-        num is the column, if num is nothing, the iter is returned"""
-        model, iter = treeview.get_selection().get_selected()
+        num is the column, if num is nothing, the iter is returned.
+        If several rows are selected then it is the one with the cursor"""
+        from gi.repository import Gtk  # most of this module does not need it
+        selected = treeview.get_selection()
+        if selected.get_mode() == Gtk.SelectionMode.MULTIPLE:
+            model, paths = selected.get_selected_rows()
+            cursor = treeview.get_cursor()[0]
+            path = cursor if cursor in paths else paths[0] if paths else None
+            iter = model.get_iter(path) if path else None
+        else:
+            model, iter = selected.get_selected()
         selection = iter
         if iter:
             if num:
@@ -226,7 +237,7 @@ def pretend_check(command_string):
         args = shlex.split(command)
     except ValueError:  # unbalanced quotes
         args = command.split()
-    return any(arg == '--pretend' or re.match(r"-[^-]*p", arg) for arg in args)
+    return any(arg in ('--pretend', config.Prefs.commands.pretend) or re.match(r"-[^-]*p", arg) for arg in args)
 
 def help_check(command_string):
     return "--help" in command_string

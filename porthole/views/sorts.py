@@ -44,6 +44,9 @@ def latest_sort_func(treemodel, iter1, iter2):
     installed2 = treemodel.get_value(iter2, 7)
     latest1 = treemodel.get_value(iter1, 8)
     latest2 = treemodel.get_value(iter2, 8)
+    # without the mark of the testing versions
+    installed1, installed2, latest1, latest2 = [
+        (version or '').lstrip('~') for version in (installed1, installed2, latest1, latest2)]
     if not installed1 or not latest1:
         if not installed2 or not latest2:
             return 0

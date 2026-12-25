@@ -48,7 +48,9 @@ from gettext import gettext as _
 
 from gi.repository import Gdk, GdkPixbuf, GObject, Gtk
 
+from porthole import config
 from porthole.dialogs.simple import SingleButtonDialog, message_dialog
+from porthole.dialogs.timer import ask_times
 from porthole.terminal.constants import (
     COMPLETED,
     EXECUTE,
@@ -58,6 +60,7 @@ from porthole.terminal.constants import (
     PENDING,
     TAB_QUEUE,
 )
+from porthole.terminal.queue_timer import QueueTimer
 from porthole.utils import debug
 from porthole.utils.utils import get_treeview_selection, resume_command
 
@@ -121,6 +124,10 @@ class TerminalQueue:
         self.play_menu = self.wtree.get_object("resume_queue")
         self.pause_btn = self.wtree.get_object("pause_button")
         self.pause_menu = self.wtree.get_object("pause")
+        self.timer_btn = self.wtree.get_object("timer_button")
+        # called without arguments when the queue or its status has changed
+        self.changed_callback = None
+        self.queue_timer = QueueTimer(self.timer_start, self.timer_pause)
         #debug.dprint("TERM_QUEUE: Attempting to change the pause, paly button image colors")
         """ Set up different colors for the pause & play buttons depending on it's state
             Gtk.StateType.NORMAL	State during normal operation.
@@ -145,6 +152,8 @@ class TerminalQueue:
         self.queue_paused = False
         self.killed_id = None
         self.start_when_done = False
+        # True if the user has killed the last process that was started
+        self.was_killed = False
         # the last process that was started
         self.process_iter = None
         # True if it is an emerge that has started to merge packages
@@ -265,10 +274,32 @@ class TerminalQueue:
             pending = self.queue_model.iter_next(pending)
         self.set_menu_state()
         self.clicked()
+        self.changed()
+
+    def changed(self):
+        """the queue or its status has changed, tell it to the main window"""
+        self.timer_btn.set_tooltip_text(self.queue_timer.describe()
+                                        or _("Set the times to start and to pause the queue"))
+        if self.changed_callback:
+            self.changed_callback()
+
+    def pending_commands(self):
+        """returns the commands that did not finish yet, including the running one but
+           not one that the user has killed, a list of dictionaries"""
+        columns = self.queue_model.column
+        iter = self.next_iter()
+        if self.process_iter and not self.get_completed() and not self.killed_id:
+            iter = self.process_iter
+        commands = []
+        while iter:
+            commands.append({key: self.queue_model.get_value(iter, columns[key]) for key in ("name", "command", "sender")})
+            iter = self.queue_model.iter_next(iter)
+        return commands
 
     def restart(self, *widget):
         """re-start the queue"""
         debug.dprint("TERM_QUEUE: restart()")
+        self.queue_timer.start_at = None  # it is not needed anymore
         self.queue_paused = False
         self.set_btn_menus()
         self.refresh()
@@ -286,8 +317,9 @@ class TerminalQueue:
             debug.dprint("TERM_QUEUE: start(); queue paused... returning")
             return False
         if self.reader.process_running:
-            # if it was killed then done() will not start the next one.
-            self.start_when_done = True
+            # done() starts the next one, but not if it was killed. If the user has
+            # decided to continue since then, it has to do that anyway.
+            self.start_when_done = self.was_killed
             self.skip_when_done = skip_first
             return False
         self.start_when_done = False
@@ -314,6 +346,7 @@ class TerminalQueue:
         debug.dprint("TERM_QUEUE: There are pending processes, running now..id = " + str(self.process_id) + ". [" + command + "]" )
         self.task_completed = False
         self.merge_started = False
+        self.was_killed = False
         self.set_process(EXECUTE)
         self._run(command, self.process_id)
 
@@ -322,15 +355,33 @@ class TerminalQueue:
         if self.queue_paused:
             debug.dprint("TERM_QUEUE: pause(); queue already paused")
             return True
+        self.queue_timer.pause_at = None  # it is not needed anymore
         self.queue_paused = True
         self.set_btn_menus()
         self.refresh()
         debug.dprint("TERM_QUEUE: pause(); queue paused... returning")
         return True
 
-    def timer(self, *widget):
-        """a queue timer"""
-        pass
+    def timer(self, *widget, parent=None):
+        """let the user set the times to start and to pause the queue"""
+        if not ask_times(parent or self.window, self.queue_timer):
+            return
+        if self.queue_timer.start_at:
+            # wait until then, pause() would forget the time to pause it again
+            self.queue_paused = True
+            self.set_btn_menus()
+        self.refresh()
+
+    def timer_start(self):
+        """it is time to start the queue"""
+        if self.next_iter() or not self.task_completed:
+            self.window.present()
+        self.restart()
+
+    def timer_pause(self):
+        """it is time to pause the queue"""
+        self.pause()
+        self.changed()
 
     def get_path(self, iter):
         """returns the position of iter in the queue"""
@@ -461,9 +512,11 @@ class TerminalQueue:
         """set the state of the current process"""
         if action_type == KILLED:
             self.killed_id = self.process_id
+            self.was_killed = True
         elif action_type in [COMPLETED, FAILED]:
             self.set_completed(True)
         self.set_icon(action_type)
+        self.changed()
         return self.process_id
 
     def done( self, result):
@@ -543,7 +596,7 @@ class TerminalQueue:
     def resume_skip_first(self, widget):
         """ Resume killed process, skipping first package """
         if self.killed_id:
-            self.change_to_resume(" --skipfirst")
+            self.change_to_resume(config.Prefs.commands.options("skipfirst").rstrip())
         self.start(False)
 
     def set_btn_menus( self ):

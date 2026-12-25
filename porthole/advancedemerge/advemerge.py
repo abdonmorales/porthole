@@ -37,6 +37,7 @@ from porthole.loaders.loaders import load_help_page
 from porthole.utils import debug, utils
 from porthole.utils.dispatcher import Dispatcher
 from porthole.utils.glade import load_glade
+from porthole.views.useflags import changed_flags, opposite_flags
 
 portage_lib = backends.portage_lib
 
@@ -219,14 +220,9 @@ class AdvancedEmergeDialog:
         use_flags = self.get_use_flags()
         if not use_flags: return
         addlist = use_flags.split()
-        removelist = []
-        for item in addlist: # get opposite of flags
-            if item.startswith('-'):
-                removelist.append(item[1:])
-            else:
-                removelist.append('-' + item)
-        db.userconfigs.set_user_config('USE', name=self.package.full_name, add=addlist, remove=removelist,
-                                       callback=self.reload, parent_window=self.window)
+        removelist = opposite_flags(addlist)
+        db.userconfigs.ask_and_set('USE', self.window, name=self.package.full_name, add=addlist, remove=removelist,
+                                   callback=self.reload)
         self.version_changed(button_widget)
 
     def on_make_conf_commit(self, button_widget):
@@ -234,12 +230,7 @@ class AdvancedEmergeDialog:
         use_flags = self.get_use_flags()
         if not use_flags: return
         addlist = use_flags.split()
-        removelist = []
-        for item in addlist: # get opposite of flags
-            if item.startswith('-'):
-                removelist.append(item[1:])
-            else:
-                removelist.append('-' + item)
+        removelist = opposite_flags(addlist)
         # set_user_config must be performed after set_make_conf has finished or we get problems.
         # we need to set package.use in case the flag was set there originally!
         package_use_callback = Dispatcher(db.userconfigs.set_user_config,
@@ -258,8 +249,8 @@ class AdvancedEmergeDialog:
             removelist = ["-" + keyword]
         verInfo = self.current_verInfo
         ebuild = verInfo["name"]
-        db.userconfigs.set_user_config('KEYWORDS', ebuild="=" + ebuild, add=addlist, remove=removelist,
-                                       callback=self.reload, parent_window=self.window)
+        db.userconfigs.ask_and_set('KEYWORDS', self.window, ebuild="=" + ebuild, add=addlist, remove=removelist,
+                                   callback=self.reload)
 
     #------------------------------------------
     # Support function definitions start here
@@ -294,6 +285,7 @@ class AdvancedEmergeDialog:
             if slot != '0':
                 info += ''.join(['   [', _('Slot:%s') % slot, ']'])
             if not ver["available"]:
+                # xgettext:no-python-brace-format
                 info += _('   {unavailable}')
             elif not ver["stable"]:
                 info += _('   (unstable)')
@@ -394,21 +386,8 @@ class AdvancedEmergeDialog:
     def get_use_flags(self):
         """ Get use flags selected by user """
         ebuild = self.current_verInfo["name"]
-        flaglist = []
-        ebuild_use_flags = get_reduced_flags(ebuild)
-        for child in self.ufList:
-            flag = child[1]
-            if flag in ebuild_use_flags:
-                    flag_active = True
-            else:
-                flag_active = False
-            if child[0].get_active():
-                if not flag_active:
-                    flaglist.append(flag)
-            else:
-                if flag_active:
-                    flaglist.append('-' + flag)
-        flags = ' '.join(flaglist)
+        flags = ' '.join(changed_flags({flag: button.get_active() for button, flag in self.ufList},
+                                       get_reduced_flags(ebuild)))
         debug.dprint("ADVEMERGE: get_use_flags(); flags = %s" %str(flags))
         return flags
 
@@ -486,9 +465,9 @@ class AdvancedEmergeDialog:
                 prefix += 'env '
 
         if self.emerge_unmerge == "emerge":
-            emerge_unmerge = "emerge "
+            emerge_unmerge = config.Prefs.commands.emerge + " "
         else: # self.emerge_unmerge == "unmerge"
-            emerge_unmerge = "emerge --unmerge "
+            emerge_unmerge = config.Prefs.commands.unmerge + " "
 
         # Send command to be processed
         command = ''.join([

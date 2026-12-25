@@ -36,6 +36,10 @@ the messages.pot file in the i18n/ directory. Untranslated strings will be
 highlighted and placed at the top of the list. Translate them and save the file!
 
 
+The scripts/dopot.sh script updates messages.pot and all the .po files after the
+program has changed. It also shows how many strings are not translated yet.
+
+
 To create a new translation:
 ===========================
 

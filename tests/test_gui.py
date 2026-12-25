@@ -74,7 +74,7 @@ def test_select_package(window):
     assert book.package.full_name == "sys-apps/portage"
     assert "sys-apps/portage" in text(book.summary.buffer)
     assert window.widget["btn_unmerge"].get_sensitive()
-    for page in range(1, 5):
+    for page in range(1, 6):
         book.notebook.set_current_page(page)
         run_for(0.2)
     assert "/usr/bin/emerge" in text(book.installed_files)
@@ -190,6 +190,26 @@ def test_output_does_not_get_the_password(window):
     assert "Password: " in output and "secret" not in output and "****" not in output
 
 
+def test_password_that_is_too_late(window, monkeypatch):
+    """the command stopped waiting for the password while the dialog was open"""
+    from porthole.readers import process_reader
+    from porthole.terminal import terminal
+
+    waiting = [True]
+
+    def ask_password(*args):
+        waiting.clear()
+        return "secret"
+
+    monkeypatch.setattr(process_reader, "asks_for_password", lambda process, fd: bool(waiting))
+    monkeypatch.setattr(terminal, "ask_password", ask_password)
+    output = run_and_wait(window, "bash -c 'printf \"sudo\\nPassword: \"; read -t 2 x; echo got $x'")
+    window.process_manager.window.hide()
+    assert not waiting  # it did ask
+    assert "got" in output and "secret" not in output and "****" not in output
+    assert window.process_manager.password is None
+
+
 def test_window_stays_usable_with_a_lot_of_output(window):
     from gi.repository import GLib
 
@@ -229,3 +249,414 @@ def test_resume(window):
     queue.change_to_resume(" --skipfirst")
     assert queue.get_command() == "emerge --resume --skipfirst"
     window.process_manager.window.hide()
+
+
+@pytest.fixture
+def queue(window):
+    """an empty queue that is paused"""
+    manager = window.process_manager
+    queue = manager.get_queue()
+    wait_for(lambda: manager.task_completed and queue.task_completed)
+    queue.pause()
+    queue.clear()
+    yield queue
+    queue.queue_timer.set()
+    queue.clear()
+    queue.restart()
+    wait_for(lambda: manager.task_completed and queue.task_completed)
+    manager.window.hide()
+
+
+def commands(queue):
+    return [command["command"] for command in queue.pending_commands()]
+
+
+def add(window, *commands):
+    for command in commands:
+        window.setup_command("test", command, run_anyway=True)
+
+
+def test_queue_button(window, queue):
+    button = window.wtree.get_object("btn_queue")
+    assert button.get_stock_id() == "gtk-media-pause"
+    add(window, "true 1", "true 2")
+    assert "2 commands" in button.get_child().get_tooltip_text()
+    button.emit("clicked")
+    run_for(0.2)
+    start, pause, timer, separator, show = window.queue_menu.get_children()
+    assert start.get_sensitive() and not pause.get_sensitive()
+    window.queue_menu.popdown()
+    start.activate()
+    wait_for(lambda: not commands(queue))
+    run_for(0.3)
+    assert button.get_stock_id() == "gtk-media-play"
+    assert "empty" in button.get_child().get_tooltip_text()
+
+
+def test_paused_commands_stay_when_the_window_is_closed(window, queue):
+    add(window, "true 1")
+    window.process_manager.window.hide()
+    assert not window.process_manager.window_visible
+    add(window, "true 2")
+    assert window.process_manager.window_visible
+    assert commands(queue) == ["true 1", "true 2"]
+
+
+def test_queue_timer(window, queue, monkeypatch):
+    import datetime
+
+    from porthole.dialogs import timer as dialogs_timer
+    from porthole.terminal import term_queue
+
+    queue.restart()
+
+    def answer(dialog):
+        dialog.start.check.set_active(True)
+        dialog.start.hour.set_value(3)
+        dialog.start.minute.set_value(5)
+        dialog.pause.check.set_active(True)
+        dialog.pause.hour.set_value(2)
+        run_for(0.1)
+        return -5  # OK
+
+    monkeypatch.setattr(dialogs_timer.TimerDialog, "run", answer)
+    assert term_queue.ask_times is dialogs_timer.ask_times
+    queue.timer()
+    timer = queue.queue_timer
+    assert queue.queue_paused
+    assert (timer.start_at.hour, timer.start_at.minute, timer.pause_at.hour) == (3, 5, 2)
+    assert timer.start_at < timer.pause_at < timer.start_at + datetime.timedelta(days=1)
+    add(window, "true timer")
+    window.process_manager.window.hide()
+    assert timer.check(timer.start_at - datetime.timedelta(seconds=1))
+    assert commands(queue) == ["true timer"]
+    assert timer.check(timer.start_at)
+    assert window.process_manager.window_visible
+    wait_for(lambda: not commands(queue))
+    assert not queue.queue_paused
+    assert not timer.check(timer.pause_at)
+    assert queue.queue_paused
+
+
+def test_killed_command_is_not_kept(window, queue):
+    queue.restart()
+    add(window, "sleep 50", "true 2")
+    run_for(0.5)
+    assert commands(queue) == ["sleep 50", "true 2"]
+    window.process_manager.kill_process()
+    wait_for(lambda: queue.task_completed)
+    assert commands(queue) == ["true 2"]
+    # it waits for the user, and does not start the killed command again
+    run_for(0.5)
+    assert queue.task_completed and queue.killed_id
+    queue.start(True)
+    wait_for(lambda: not commands(queue))
+
+
+def test_continue_while_a_killed_command_ends(window, queue):
+    queue.restart()
+    add(window, "trap 'sleep 1; exit' INT; sleep 50", "true 2")
+    run_for(0.5)
+    window.process_manager.kill_process()
+    assert not queue.task_completed
+    queue.start(True)
+    wait_for(lambda: not commands(queue) and queue.task_completed)
+
+
+def test_queue_is_restored(window, queue, monkeypatch):
+    from gi.repository import Gtk
+
+    from porthole import mainwindow
+
+    questions = []
+    answer = Gtk.ResponseType.YES
+    monkeypatch.setattr(mainwindow, "message_dialog", lambda *args: questions.append(args[-1]) or answer)
+    add(window, "true 1", "true 2")
+    saved = window.saved_queue.load()
+    assert [command["command"] for command in saved] == ["true 1", "true 2"]
+    # as if porthole had crashed
+    monkeypatch.setattr(queue, "changed_callback", None)
+    queue.clear()
+    queue.restart()
+    monkeypatch.undo()
+    monkeypatch.setattr(mainwindow, "message_dialog", lambda *args: questions.append(args[-1]) or answer)
+    window.restore_queue()
+    assert "true 1\ntrue 2" in questions[0]
+    assert queue.queue_paused
+    assert queue.pending_commands() == saved
+    # it is empty after they were run
+    queue.restart()
+    wait_for(lambda: not commands(queue))
+    assert window.saved_queue.load() == []
+    queue.pause()
+    add(window, "true 3")
+    answer = Gtk.ResponseType.NO
+    window.restore_queue()
+    assert window.saved_queue.load() == []
+
+
+def test_needed_by(window):
+    from gi.repository import Gtk
+
+    select(window, "sys-libs", "glibc")
+    book = window.packagebook
+    book.notebook.set_current_page(5)
+    run_for(0.2)
+    rows = [tuple(row) for row in book.needed_by_view.model]
+    assert len(rows) > 5
+    assert all(row[1] and "sys-libs/glibc" in row[2] for row in rows)
+    name = rows[0][0]
+    book.needed_by_view.row_activated(Gtk.TreePath(0), book.needed_by_view.get_column(0))
+    run_for(0.5)
+    assert name.startswith(book.package.full_name + "-")
+    book.notebook.set_current_page(0)
+
+
+def test_changelog(window, monkeypatch):
+    from porthole.loaders import changelog
+
+    loads = []
+
+    def download(url):
+        loads.append(url)
+        if len(loads) == 1:
+            raise OSError("no network")
+        return FEED
+
+    monkeypatch.setattr(changelog, "download", download)
+    monkeypatch.setattr(changelog, "read_git_log", lambda *args: "")
+    select(window, "app-editors", "nano")
+    book = window.packagebook
+    view = book.changelog.view
+    book.notebook.set_current_page(2)
+    wait_for(lambda: "no network" in text(view))
+    book.reset_tabs()
+    book.notebook.set_current_page(0)
+    book.notebook.set_current_page(2)
+    wait_for(lambda: "add 9.4" in text(view))
+    assert "app-editors/nano" in loads[1]
+    assert "log/app-editors/nano" in text(view)
+    book.reset_tabs()
+    book.notebook.set_current_page(0)
+    book.notebook.set_current_page(2)
+    assert "add 9.4" in text(view) and len(loads) == 2
+    book.notebook.set_current_page(0)
+
+
+FEED = b"""<feed xmlns='http://www.w3.org/2005/Atom'><title>x</title><entry>
+<title>app-editors/nano: add 9.4</title><updated>2026-12-18T23:29:57Z</updated>
+<author><name>A. Developer</name><email>a@example.org</email></author>
+<published>2026-12-17T23:29:57Z</published>
+<content type='text'>
+Closes: https://bugs.gentoo.org/1
+</content></entry></feed>"""
+
+
+def test_etc_update_plugin(window, queue):
+    plugin = window.plugin_manager.get_plugin("etc-update")
+    assert plugin.is_installed
+    plugin.event("enable")
+    window.plugin_menu.get_children()[0].activate()
+    assert "/usr/sbin/etc-update" in commands(queue)[0]
+    plugin.event("disable")
+    assert not window.plugin_menu.get_children()
+
+
+@pytest.fixture
+def sent(window, monkeypatch):
+    """the commands that would have been run"""
+    from porthole import config
+
+    sent = []
+    monkeypatch.setattr(window, "setup_command", lambda name, command, *args: sent.append((name, command)) or True)
+    monkeypatch.setattr(window, "is_root", True)
+    monkeypatch.setattr(config.Prefs.emerge, "pretend", False)
+    return sent
+
+
+def test_emerge_several_packages(window, sent, monkeypatch):
+    from gi.repository import Gdk, Gtk
+
+    from porthole.views.package import MODEL_ITEM
+
+    monkeypatch.setattr(window, "accept_masked", lambda items, callback: callback())
+    select(window, "sys-apps", "portage")
+    view = window.package_view
+    selection = view.get_selection()
+    model = view.get_model()
+    paths = [row.path for row in model if row[MODEL_ITEM["package"]].full_name in ("sys-apps/portage", "sys-apps/sed")]
+    for path in paths:
+        selection.select_path(path)
+    assert [package.full_name for package in view.get_selected_packages()] == ["sys-apps/portage", "sys-apps/sed"]
+    window.emerge_btn(None)
+    name, command = sent.pop()
+    assert name == "portage, sed"
+    assert command.startswith("emerge ") and command.endswith(" --keep-going sys-apps/portage sys-apps/sed")
+    window.unmerge_btn(None)
+    assert sent.pop()[1].endswith(" sys-apps/portage sys-apps/sed")
+
+    # a right click keeps the selection, and its menu is for all of them
+    shown = []
+    monkeypatch.setattr(Gtk.Menu, "popup_at_pointer", lambda menu, event: shown.append(menu))
+    area = view.get_cell_area(paths[0], view.get_column(0))
+    event = Gdk.Event.new(Gdk.EventType.BUTTON_PRESS)
+    event.button.window = view.get_bin_window()
+    event.button.button = 3
+    event.button.x, event.button.y = area.x + 30, area.y + 5
+    view.emit("button-press-event", event)
+    run_for(0.1)
+    assert shown == [view.popup_menu]
+    assert selection.count_selected_rows() == 2
+    view.popup_menuitems["pretend-emerge"].activate()
+    assert " --pretend " in sent[-1][1] and sent[-1][1].endswith(" sys-apps/portage sys-apps/sed")
+    select(window, "sys-apps", "portage")
+    assert selection.count_selected_rows() == 1
+
+
+def masked_package():
+    """returns a masked package, and the Change to be able to emerge it"""
+    from porthole import db
+    from porthole.db import masked
+
+    for name, package in sorted(db.db.categories["app-misc"].items()):
+        change = masked.find_change(package)
+        if change:
+            return package.full_name, change
+    pytest.skip("there is no such package")
+
+
+@pytest.mark.parametrize("accept", [True, False])
+def test_accept_masked(window, sent, monkeypatch, accept):
+    from porthole import db, mainwindow
+    from porthole.backends import portage_lib
+
+    name, expected = masked_package()
+    messages = []
+    changes = []
+    masked = [True]
+
+    def ask(parent, message, button):
+        messages.append(message)
+        return "why" if accept else None
+
+    def change(mytype, callback, **kwargs):
+        changes.append((mytype, kwargs))
+        masked.clear()
+        callback()
+
+    monkeypatch.setattr(mainwindow, "ask_comment", ask)
+    monkeypatch.setattr(db.userconfigs, "set_user_config", change)
+    status = portage_lib.get_masking_status
+    monkeypatch.setattr(portage_lib, "get_masking_status", lambda cpv: status(cpv) if masked else [])
+    window.emerge_packages([db.db.get_package(name)])
+    assert expected.ebuild in messages[0]
+    if accept:
+        assert changes == [(mytype, dict(args, comment="why")) for mytype, args in expected.configs]
+        assert sent[0][1].endswith(" " + name)
+    else:
+        assert not changes and not sent
+    wait_for(lambda: not window.reader_running)
+
+
+def test_masked_versions(prefs):
+    from types import SimpleNamespace
+
+    from porthole.backends import portage_lib
+    from porthole.db.masked import find_change
+
+    status = {"a/b-1": ["keyword"], "a/b-2": ["mask", "keyword"], "a/b-3": ["EXAMPLE license(s)"], "a/b-9999": ["no keyword"]}
+    package = SimpleNamespace(full_name="a/b", get_best_ebuild=lambda: "", get_versions=lambda: list(status))
+    keyword = "~" + portage_lib.get_arch()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(portage_lib, "get_masking_status", status.get)
+        assert find_change(package).configs == [("KEYWORDS", {"name": "a/b", "add": [keyword]})]
+        assert find_change(package, "a/b-2").configs == [
+            ("KEYWORDS", {"ebuild": "=a/b-2", "add": [keyword]}), ("UNMASK", {"add": ["=a/b-2"]})]
+        assert find_change(package, "a/b-3") is None
+        assert find_change(package, "a/b-9999").configs == [("KEYWORDS", {"ebuild": "=a/b-9999", "add": ["**"]})]
+
+
+def test_testing_versions_are_marked(window):
+    from types import SimpleNamespace
+
+    from porthole.backends import portage_lib
+
+    arch = portage_lib.get_arch()
+    for keywords, version in (([arch], "1.2"), (["~" + arch], "~1.2"), (["~other"], "1.2")):
+        properties = SimpleNamespace(get_keywords=lambda keywords=keywords: keywords)
+        package = SimpleNamespace(get_properties=lambda ebuild, properties=properties: properties)
+        assert window.package_view.mark_testing(package, "a/b-1.2") == version
+        assert window.package_view.mark_testing(package, "") == ""
+
+
+def search(window, term):
+    window.wtree.get_object("search_entry").set_text(term)
+    window.package_search(None)
+    wait_for(lambda: window.search_thread is None, 120)
+    return {package.full_name for package in window.pkg_list["Search"].get(term, {}).values()}
+
+
+def test_search_filters(window):
+    from porthole import db
+    from porthole.readers.search import parse_search
+
+    assert parse_search("a  b") == ("a  b", [])
+    assert parse_search("std::string is:nice") == ("std::string is:nice", [])
+    assert parse_search("edit use:X is:Installed") == ("edit", [("is", "installed"), ("use", "X")])
+    found = search(window, "sys-apps is:installed")
+    assert "sys-apps/portage" in found or not found
+    found = search(window, "portage use:rsync-verify is:installed")
+    assert found == {"sys-apps/portage"}
+    assert all(db.db.get_package(name).get_installed() for name in found)
+    assert "sys-apps/portage" not in search(window, "portage is:masked")
+    assert "sys-apps/portage" in search(window, "portage arch:~amd64")
+    assert search(window, "portage arch:nothing") == set()
+
+    entry = window.wtree.get_object("search_entry")
+    entry.set_text("vim")
+    window.add_search_filter(None, entry, "is:installed")
+    assert entry.get_text() == "vim is:installed"
+    entry.set_text("")
+    window.widget["view_filter"].set_active(0)
+    wait_for(lambda: not window.reader_running)
+
+
+def test_use_flags_tab(window, monkeypatch):
+    from porthole import db
+
+    select(window, "app-editors", "vim")
+    book = window.packagebook
+    book.notebook.set_current_page(6)
+    run_for(0.3)
+    view = book.use_flags_view
+    assert len(view.model) and all(row[1] for row in view.model)
+    assert not view.save_button.get_sensitive()
+    flag, enabled = view.model[0][1], view.model[0][0]
+    view.on_toggled(None, "0")
+    assert view.get_changes() == ["-" + flag if enabled else flag]
+    assert view.reset_button.get_sensitive()
+    calls = []
+    monkeypatch.setattr(db.userconfigs, "ask_and_set", lambda *args, **kwargs: calls.append((args, kwargs)))
+    view.save(None)
+    args, kwargs = calls[0]
+    assert args[0] == "USE" and kwargs["name"] == "app-editors/vim"
+    assert kwargs["add"] == view.get_changes()
+    assert kwargs["remove"] == [flag if enabled else "-" + flag]
+    view.reset_button.clicked()
+    assert view.get_changes() == []
+    book.notebook.set_current_page(0)
+
+
+@pytest.mark.parametrize("response, comment", [(-5, "a b"), (-6, None)])
+def test_comment_dialog(window, response, comment):
+    from gi.repository import GLib
+
+    from porthole.dialogs.comment import CommentDialog, ask_comment
+
+    def answer():
+        dialog = next(d for d in dialogs(window) if isinstance(d, CommentDialog))
+        dialog.entry.set_text(" a  b ")
+        dialog.response(response)
+
+    GLib.timeout_add(100, answer)
+    assert ask_comment(window.mainwindow, "message") == comment

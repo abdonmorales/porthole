@@ -849,13 +849,13 @@ class Summary(Gtk.TextView):
 
     def add_keyword_ebuild(self, menuitem_widget, arch):
         ebuild = "=" + self.selected_ebuild
-        db.userconfigs.set_user_config('KEYWORDS', ebuild=ebuild, add="~"+arch, callback=self.update_callback)
+        db.userconfigs.ask_and_set('KEYWORDS', self.get_toplevel(), ebuild=ebuild, add="~"+arch, callback=self.update_callback)
 
     def add_keyword(self, widget, arch):
         name = self.package.full_name
         string = name + " " + arch + "\n"
         debug.dprint("Summary: Package view add_keyword(); %s" %string)
-        db.userconfigs.set_user_config('KEYWORDS', name=name, add="~"+arch, callback=self.update_callback)
+        db.userconfigs.ask_and_set('KEYWORDS', self.get_toplevel(), name=name, add="~"+arch, callback=self.update_callback)
 
     def remove_keyword_ebuild(self, menuitem_widget):
         ebuild = "=" + self.selected_ebuild
@@ -873,9 +873,8 @@ class Summary(Gtk.TextView):
             ebuild = portage_lib.get_full_name(self.selected_ebuild)
         else:
             ebuild = atoms + self.selected_ebuild
-        # TODO add reasons info to entry
         debug.dprint("Summary: Package view  package_mask(); %s" %ebuild)
-        db.userconfigs.set_user_config('MASK', add=ebuild, callback=self.update_callback)
+        db.userconfigs.ask_and_set('MASK', self.get_toplevel(), add=ebuild, callback=self.update_callback)
 
     def package_unmask(self, widget, atoms):
         if atoms == 'all':
@@ -883,7 +882,7 @@ class Summary(Gtk.TextView):
         else:
             ebuild = atoms + self.selected_ebuild
         debug.dprint("Summary: Package view  package_unmask(); %s" %ebuild)
-        db.userconfigs.set_user_config('UNMASK', add=ebuild, callback=self.update_callback)
+        db.userconfigs.ask_and_set('UNMASK', self.get_toplevel(), add=ebuild, callback=self.update_callback)
 
     def un_package_unmask(self, widget):
         ebuild = "=" + self.selected_ebuild

@@ -151,5 +151,37 @@ background, but they're not very stylish.</p>
 <hr><a name="notes">Notes:</a>
 <br>
 
+<h2>Using Other Commands</h2>
+<p>Porthole can run a wrapper or another package manager instead of emerge. Create
+the file <b>~/.porthole/commands.conf</b>, or <b>/etc/porthole/commands.conf</b> for
+all users, with the commands and options that are different. These are the defaults:</p>
+<pre>
+[commands]
+emerge = emerge
+unmerge = emerge --unmerge
+world = @world
+
+[options]
+pretend = --pretend
+fetch = --fetchonly
+verbose = --verbose
+update = --update
+nospinner = --nospinner
+noreplace = --noreplace
+oneshot = --oneshot
+keep_going = --keep-going
+resume = --resume
+skipfirst = --skipfirst
+
+# replaces the list of sync methods: name = command
+[sync]
+Sync = emerge --sync
+</pre>
+<p>An option without a value is left out, except pretend: without it the command
+would change your system. Restart Porthole after you change the file. Porthole
+still uses Portage for the information about packages, and it only understands
+the output of emerge, so the progress and the warnings may be missing with other
+programs.</p>
+
 </body>
 </html>

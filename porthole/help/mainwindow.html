@@ -224,6 +224,12 @@ authors and links to home page and help system. </li>
 plugins installed</p>
 
 
+<p>Porthole comes with the <u>etc-update</u> plugin. It merges the new
+versions of configuration files in /etc with Portage's etc-update. That runs in
+the terminal window, click in the Process tab there to type the answers to its
+questions.</p>
+
+
 <h2>Tool Bar</h2>
 
 
@@ -263,10 +269,11 @@ of the last sync by hovering the mouse over it. </li>
 Upgrade Packages.</li>
 
 
-  <li><u>Queue</u> - Will give options to pause, run
-or set a timer for the terminal queue but is not yet coded in this
-window. Please use the buttons on the bottom left of the terminal
-window.</li>
+  <li><u>Queue</u> - Opens a menu to start or pause the
+terminal queue, to set its timer and to show it. Pause the queue first if you
+want to choose several packages and emerge them later. The icon shows if the
+queue is paused, and the tooltip shows how many commands are left in it. See <a
+ href="termwindow.html">Terminal Window</a> for more info.</li>
 
 
 </ul>
@@ -558,7 +565,11 @@ Figure 5. Change Log Tab
 <h3>Change Log</h3>
 
 
-<p>If available, the change log text is included in here.
+<p>If available, the latest changes to the package's ebuilds are included in
+here. &nbsp;For packages from the Gentoo repository they are downloaded from
+gitweb.gentoo.org when you open this tab, unless your copy of the repository
+is a git clone with its history. &nbsp;Other repositories can have a ChangeLog
+file or a git history.
 &nbsp;This is a good resource to use if you can't decide if you
 need to upgrade or not. &nbsp;Look here for information on bug
 fixes and new features.
@@ -600,6 +611,14 @@ the package name and was not mentioned in the release notes.</p>
 
 <p>Here you can view the raw ebuild file (the script that will be
 used by Emerge to install the package). </p>
+
+
+<h3>Needed by</h3>
+
+
+<p>A list of the installed packages that depend on this package, what they
+need it for and the dependency from their ebuild. &nbsp;Look here before you
+unmerge a package. &nbsp;Double-click on a package in the list to select it.</p>
 
 
 <br>

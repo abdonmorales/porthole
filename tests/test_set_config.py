@@ -72,6 +72,43 @@ def test_file_mode_is_kept(portage_config):
     assert os.listdir(portage_config) == ["package.use"]
 
 
+@pytest.mark.parametrize("mode", [0o600, 0o640, 0o644])
+def test_mode_of_the_old_make_conf(portage_config, mode):
+    """make.conf can have a password, the copy must not be readable by others"""
+    path, copy = portage_config / "make.conf", portage_config / "make.conf.bak"
+    path.write_text('PORTAGE_ELOG_MAILURI="me@example.org me:secret@example.org"\n')
+    path.chmod(mode)
+    for _ in range(2):  # a new copy, and one that is there already
+        assert set_config.set_make_conf("USE", add=["kde"])
+        assert path.stat().st_mode & 0o777 == copy.stat().st_mode & 0o777 == mode
+        copy.chmod(0o644)
+
+
+def test_make_conf_directory(portage_config):
+    """portage reads all files in it, also those that end with .bak"""
+    path = portage_config / "make.conf"
+    path.mkdir()
+    (path / "10-use").write_text('USE="old"\n')
+    assert set_config.set_make_conf("USE", replace="new")
+    assert sorted(os.listdir(path)) == ["10-use", "10-use.bak~"]
+    assert (path / "10-use").read_text() == 'USE="new"\n'
+    assert (path / "10-use.bak~").read_text() == 'USE="old"\n'
+    # a copy that an older version made has the value that is used
+    (path / "10-use.bak").write_text('USE="old"\n')
+    assert set_config.set_make_conf("USE", replace="new")
+    assert (path / "10-use.bak").read_text() == 'USE="new"\n'
+
+
+@pytest.mark.parametrize("character", ["\u2028", "\x85", "\x0b", "\x0c", "\x1c"])
+def test_comment_stays_a_comment(portage_config, character):
+    """only a line feed ends a line for portage"""
+    path = portage_config / "package.unmask"
+    old = "# do not use%sa/bad\n\na/c\n" % character
+    path.write_text(old, encoding="utf-8")
+    assert set_config.set_user_config(str(path), add=["a/d"])
+    assert path.read_text(encoding="utf-8") == old + "a/d\n"
+
+
 def test_make_conf(portage_config):
     path = portage_config / "make.conf"
     path.write_text('CFLAGS="-O2"\nUSE="X \\\n  -kde"\nMAKEOPTS="-j4"\n')
@@ -90,3 +127,28 @@ def test_run_as_script(portage_config):
     assert body(path) == ["app-editors/nano -nls debug"]
     options = set_config.command_options(file="/etc/passwd", name="a/b", add=["c"])
     assert subprocess.run(command + options, capture_output=True, timeout=30).returncode == 1
+
+
+def test_new_comment(portage_config):
+    path = portage_config / "package.mask"
+    path.write_text("# mine\n=a/a-1\n")
+    set_config.set_user_config(str(path), add=["=a/b-1"], comment="breaks\nmy app")
+    set_config.set_user_config(str(path), add=["=a/c-1"])
+    # portage uses the lines above an atom, up to an empty one, as the reason
+    assert path.read_text() == "# mine\n=a/a-1\n\n# breaks my app\n=a/b-1\n\n=a/c-1\n"
+    set_config.set_user_config(str(path), remove=["=a/b-1"])
+    assert path.read_text() == "# mine\n=a/a-1\n\n=a/c-1\n"
+
+
+def test_comment_for_an_existing_entry(portage_config):
+    path = portage_config / "package.use"
+    path.write_text("a/a x\na/b y\n")
+    set_config.set_user_config(str(path), name="a/b", add=["z"], comment="needed")
+    assert path.read_text() == "a/a x\n# needed\na/b y z\n"
+
+
+def test_shared_comment_is_kept(portage_config):
+    path = portage_config / "package.mask"
+    path.write_text("# both\n=a/a-1\n=a/b-1\n")
+    set_config.set_user_config(str(path), remove=["=a/a-1"])
+    assert path.read_text() == "# both\n=a/b-1\n"

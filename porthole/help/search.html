@@ -43,6 +43,24 @@ category list, so you can go back and review the results.</p>
 select "Search Descriptions" under the "Settings" menu. The first
 search after enabling this may take some time, while Porthole completes updating a
 database of all the descriptions after a sync.</p>
+<h2>Search Filters</h2>
+<p>You can add filters to the search term. Click on the arrow at the end of the
+search bar to choose one from a menu, or type them:</p>
+<ul>
+<li><b>use:gtk</b> finds packages that have the use flag "gtk".</li>
+<li><b>arch:amd64</b> finds packages that are stable on an architecture, and
+<b>arch:~amd64</b> those that are in testing there.</li>
+<li><b>is:installed</b> finds the packages that are installed.</li>
+<li><b>is:stable</b> and <b>is:testing</b> find packages that are stable, or
+only in testing, on your architecture.</li>
+<li><b>is:masked</b> finds packages of which all versions are masked.</li>
+</ul>
+<p>All of them have to match, for example "editor use:gtk is:installed". The use
+flags, "is:stable" and "is:testing" are about the version that Porthole recommends.
+A filter without a name or "is:installed" has to look at every package, which can
+take a minute the first time.</p>
+<p>A "~" in front of a version in the package list means that it is a testing
+version.</p>
 
 <p>
 
