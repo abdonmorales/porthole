@@ -14,6 +14,41 @@ def portagelib(prefs):
     return backends.portage_lib
 
 
+def test_sets_of_the_repositories_are_not_loaded(portagelib, tmp_path, monkeypatch):
+    """Porthole does not use them, and they can be anything, e.g. all files of the computer"""
+    import portage
+    from _emerge.actions import load_emerge_config
+
+    main = portage.settings.repositories.mainRepoLocation()
+    if not main or not os.path.isdir(main + "/profiles"):
+        pytest.skip("there is no package tree")
+    overlay = tmp_path / "overlay"
+    for name, content in {
+        "profiles/repo_name": "hostile\n",
+        "metadata/layout.conf": "masters = gentoo\n",
+        "sets.conf": "[big]\nclass = portage.sets.files.StaticFileSet\nmultiset = true\ndirectory = %s/files\n" % overlay,
+        "files/a": "a/b\n",
+        "files/a.metadata": "description:\nit was read\n",
+    }.items():
+        (overlay / name).parent.mkdir(parents=True, exist_ok=True)
+        (overlay / name).write_text(content)
+    monkeypatch.setenv("PORTAGE_REPOSITORIES", "[DEFAULT]\nmain-repo = gentoo\n[gentoo]\nlocation = %s\n"
+                       "[hostile]\nlocation = %s\n" % (main, overlay))
+    settings, trees = load_emerge_config()[:2]
+    trees = trees[settings["EROOT"]]
+    assert "a" in trees["root_config"].sets  # that is what emerge does
+    monkeypatch.setattr("portage._sets.SetConfig.__init__", lambda *args: pytest.fail("the sets were loaded"))
+    new_trees = portagelib.load_trees()
+    assert str(overlay) in new_trees["porttree"].dbapi.porttrees
+    # everything else is the same
+    assert set(new_trees) == set(trees) - {"root_config"}
+    assert dict(new_trees["vartree"].settings.items()) == dict(settings.items())
+    # portage fails if a file is a link to itself
+    (overlay / "profiles" / "arch.list").symlink_to("arch.list")
+    with pytest.raises(portagelib.RepositoryError, match="arch.list"):
+        portagelib.load_trees()
+
+
 def test_version_sort(portagelib):
     from porthole.backends.version_sort import ver_sort
 
@@ -263,21 +298,8 @@ def test_an_ebuild_that_can_not_be_read(portagelib, monkeypatch, error):
     assert portagelib.get_versions("a/b") == [] and portagelib.get_best_ebuild("a/b") == ""
 
 
-def test_xmatch_in_two_threads(portagelib, monkeypatch):
-    """portage refuses to do it while another thread does, that stopped the search for upgrades"""
-    errors = [AssertionError("setcpv recursion detected")] * 2
-
-    def xmatch(*args, **kwargs):
-        if errors:
-            raise errors.pop()
-        return "a/b-1"
-
-    monkeypatch.setattr(portagelib.settings.portdb, "xmatch", xmatch)
-    assert portagelib.get_best_ebuild("a/b") == "a/b-1"
-    monkeypatch.setattr(portagelib, "XMATCH_TIMEOUT", 0)
-    errors.append(AssertionError("another reason"))
-    with pytest.raises(AssertionError):
-        portagelib.get_best_ebuild("a/b")
+def test_masking_reason_without_an_ebuild(portagelib):
+    assert portagelib.get_masking_reason("app-misc/does-not-exist-1") == portagelib._("No masking reason given")
 
 
 def test_flags_without_an_ebuild(portagelib, monkeypatch):

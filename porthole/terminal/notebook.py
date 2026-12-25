@@ -29,12 +29,16 @@
         from notebook import TerminalNotebook
 """
 
+import time
 from gettext import gettext as _
 
 from gi.repository import Gdk, Gtk, Pango
 
 from porthole import config
 from porthole.terminal.constants import (
+    BLOCK_SIZE,
+    MAX_BLOCKS,
+    PART_SIZE,
     SLIDER_CLOSE_ENOUGH,
     TAB_CAUTION,
     TAB_INFO,
@@ -84,10 +88,12 @@ class TerminalNotebook:
         self.current_tab = 0
         self.clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
         self.vadjustment = [] #[None, None, None, None, None]
+        self.last_scroll = [0] * len(TABS) # the last or highest values of them
         self.vhandler_id = [] #[None, None, None, None, None]
         self.auto_scroll = [True, False, False, False, False]
         self.end_mark = [] # hold the end of buffer text marks for autoscrolling
         self.last_text = [] # keep a record of the last text entered
+        self.block_marks = [] # see reset_blocks()
         self.get_tab_list() # initialize to default state
 
         # save the tab contents and remove them until we need em
@@ -137,6 +143,7 @@ class TerminalNotebook:
         self.set_tags()
         # text mark to mark the start of the current command
         self.command_start = None
+        self.reset_blocks()
 
         debug.dprint("NOTEBOOK: get & connect to vadjustments")
         #debug.dprint(TABS[:-1])
@@ -144,7 +151,7 @@ class TerminalNotebook:
             #debug.dprint(x)
             adj = self.scrolled_window[x].get_vadjustment()
             self.vadjustment +=  [adj]
-            id = self.vadjustment[x].connect("value_changed", self.set_scroll)
+            id = self.vadjustment[x].connect("value_changed", self.set_scroll, x)
             self.vhandler_id += [id]
             #self.auto_scroll[x] = False  # already initialized to True
             # create autoscroll end marks to seek to &
@@ -261,6 +268,45 @@ class TerminalNotebook:
         self.view_buffer[TAB_WARNING].set_modified(False)
         self.view_buffer[TAB_CAUTION].set_modified(False)
         self.view_buffer[TAB_INFO].set_modified(False)
+        self.reset_blocks()
+
+    def reset_blocks(self):
+        """start to count the size of the text in the tabs again"""
+        for buffer, marks in zip(self.view_buffer, self.block_marks, strict=False):
+            for mark in marks:
+                buffer.delete_mark(mark)
+        # the size of the last block of text, and where the other ones end
+        self.block_size = [0] * len(self.view_buffer)
+        self.block_marks = [[] for buffer in self.view_buffer]
+        # the number of lines that are not in the buffer anymore
+        self.removed_lines = [0] * len(self.view_buffer)
+        self.removed_time = 0
+
+    def limit_size(self, num):
+        """remove the oldest block of text if there are too many of them.
+           It has to be called at the start of a line"""
+        if self.block_size[num] < BLOCK_SIZE:
+            return
+        buffer = self.view_buffer[num]
+        marks = self.block_marks[num]
+        marks.append(buffer.create_mark(None, buffer.get_end_iter(), True))
+        self.block_size[num] = 0
+        if len(marks) < MAX_BLOCKS[num]:
+            return
+        debug.dprint("NOTEBOOK: limit_size(); removing the oldest text of tab %d" % num)
+        mark = marks.pop(0)
+        self.removed_time = time.monotonic()
+        self.removed_lines[num] += buffer.get_iter_at_mark(mark).get_line()
+        buffer.delete(buffer.get_start_iter(), buffer.get_iter_at_mark(mark))
+        buffer.delete_mark(mark)
+        # it takes the place of one of the lines, or of the last one of these texts
+        self.removed_lines[num] -= 1
+        text = _("*** The first %d lines were removed, there is too much output\n") % (self.removed_lines[num] + 1)
+        buffer.insert_with_tags_by_name(buffer.get_start_iter(), text, 'note')
+
+    def format_line_number(self):
+        """returns the number of the last line in the process tab, as it is shown"""
+        return "%06d " % (self.removed_lines[TAB_PROCESS] + self.view_buffer[TAB_PROCESS].get_line_count())
 
     def button_event(self, widget, event):
         """ Catch button events.  When a dbl-click occurs save the widget
@@ -287,13 +333,13 @@ class TerminalNotebook:
             iStart = widget.get_iter_at_location(0, bufcoords[1])[1]
             iStart.set_line_offset(0)
             iEnd = iStart.copy()
-            iEnd.forward_chars(6)
+            iEnd.forward_find_char(lambda char, data: not char.isdigit())
             try:
                 # get line number from textbuffer (0 based)
                 # we'll do this inside a try clause in case the user
                 # clicks on a line without a number or anything else
                 # goes wrong!
-                line = int(iStart.get_text(iEnd)) - 1
+                line = max(int(iStart.get_text(iEnd)) - 1 - self.removed_lines[TAB_PROCESS], 0)
                 # Get the iter based on the line number index
                 iter = self.view_buffer[TAB_PROCESS].get_iter_at_line_index(line,0)
                 # Scroll to the line, try to position mid-screen
@@ -306,11 +352,33 @@ class TerminalNotebook:
                 pass
         return False  # Always return false for proper handling
 
-    def set_scroll(self,  vadjustment):
-        """Sets autoscrolling on when moved to bottom of scrollbar"""
+    def set_scroll(self, vadjustment, tab):
+        """Sets autoscrolling on when moved to bottom of scrollbar, and off when moved up"""
         #debug.dprint("NOTEBOOK: set_scroll() -- vadjustment")
-        distance = vadjustment.get_upper() - vadjustment.get_value() - vadjustment.get_page_size()
-        self.auto_scroll[self.current_tab] = distance < SLIDER_CLOSE_ENOUGH * vadjustment.get_page_size()
+        # It takes some time to get to the bottom if there is a lot of new text, so
+        # this does not have to be the bottom when nobody moved it. It also gets lower
+        # when the oldest text is removed, and a bit when it is rounded.
+        value = vadjustment.get_value()
+        if self.is_at_bottom(tab):
+            self.auto_scroll[tab] = True
+        elif time.monotonic() > self.removed_time + 1:
+            if value < self.last_scroll[tab] - 1:
+                self.auto_scroll[tab] = False
+            else:
+                value = max(value, self.last_scroll[tab])
+        self.last_scroll[tab] = value
+
+    def is_at_bottom(self, tab):
+        """returns True if the end of the tab is visible, or almost"""
+        vadjustment = self.vadjustment[tab]
+        page_size = vadjustment.get_page_size()
+        return vadjustment.get_upper() - vadjustment.get_value() - page_size < SLIDER_CLOSE_ENOUGH * page_size
+
+    def finish_scrolling(self):
+        """go on to the bottom of the current tab if it did not get there,
+           that happens when the last output was fast"""
+        if self.current_tab != TAB_QUEUE and self.auto_scroll[self.current_tab] and not self.is_at_bottom(self.current_tab):
+            self.scroll_current_view()
 
     def switch_page(self, notebook, page, page_num):
         """callback function changes the current_page setting in the term structure"""
@@ -389,12 +457,12 @@ class TerminalNotebook:
             return
         #debug.dprint("Notebook: overwrite() -- num= " + str(num) + "..." + text)
         #debug.dprint(self.current_tab)
-        line_number = self.view_buffer[TAB_PROCESS].get_line_count()
-        iter = self.view_buffer[num].get_iter_at_line(line_number)
-        if iter.get_chars_in_line() >= 7:
-            iter.set_line_offset(7)
+        width = len(self.format_line_number())
+        iter = self.view_buffer[num].get_end_iter()
+        if iter.get_chars_in_line() >= width:
+            iter.set_line_offset(width)
         else:
-            debug.dprint("*** Notebook: overwrite: less than 7 chars in line... no linenumber???")
+            debug.dprint("*** Notebook: overwrite: not enough chars in line... no linenumber???")
             iter.set_line_offset(0)
         end = iter.copy()
         end.forward_line()
@@ -414,11 +482,14 @@ class TerminalNotebook:
         """
         #debug.dprint("Notebook: append() -- num= " + str(num) + "..." + text)
         #debug.dprint(self.current_tab)
-        line_number = self.view_buffer[TAB_PROCESS].get_line_count()
-        iter = self.view_buffer[num].get_end_iter()
-        lntext = str(line_number).zfill(6) + ' '
         if self.last_text[num].endswith('\n'):
-            self.view_buffer[num].insert_with_tags_by_name(iter, lntext, 'linenumber')
+            self.limit_size(num)
+            iter = self.view_buffer[num].get_end_iter()
+            self.view_buffer[num].insert_with_tags_by_name(iter, self.format_line_number(), 'linenumber')
+            self.block_size[num] += PART_SIZE
+        else:
+            iter = self.view_buffer[num].get_end_iter()
+        self.block_size[num] += len(text.encode('utf-8', 'replace')) + PART_SIZE
         if tagname == None:
             #self.view_buffer[num].insert(iter, text)
             #debug.dprint("Notebook: append(): attempting to set text with tagnames " + str(self.current_tagnames))

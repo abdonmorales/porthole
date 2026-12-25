@@ -748,9 +748,11 @@ class ProcessManager:
             self.set_statusbar(_("*** Log loading complete : %s") % self.filename)
             self.reader.f.close()
             self.file_input = False
-        # perhaps sudo is waiting for a password
-        if not text and self.password_needed():
-            self.do_password_popup()
+        if not text:
+            self.term.finish_scrolling()
+            # perhaps sudo is waiting for a password
+            if self.password_needed():
+                self.do_password_popup()
         return True
 
     def password_needed(self):

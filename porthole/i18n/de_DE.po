@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Porthole 0.5.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 02:50+0000\n"
+"POT-Creation-Date: 2026-12-25 08:59+0000\n"
 "PO-Revision-Date: 2009-10-19 17:30-0800\n"
 "Last-Translator: Brian Dolbec <dol-sen@sourceforge.net>\n"
 "Language-Team: Timo Gurr <timo.gurr@gmail.com>\n"
@@ -78,7 +78,26 @@ msgstr ""
 msgid "No masking reason given"
 msgstr "Kein Maskierungsgrund gegeben"
 
-#: porthole/backends/utilities.py
+#: porthole/backends/portagelib.py
+#, python-format
+msgid ""
+"Portage can't read its configuration or one of the repositories, emerge will "
+"not work either:\n"
+"%s"
+msgstr ""
+"Portage kann seine Konfiguration oder eines der Repositorys nicht lesen, emerge wird auch nicht funktionieren:\n"
+"%s"
+
+#: porthole/backends/portdb.py
+#, python-format
+msgid ""
+"Portage can't use this file of a repository, it is too large or has no end:\n"
+"%s"
+msgstr ""
+"Portage kann diese Datei eines Repositorys nicht verwenden, sie ist zu groß oder hat kein Ende:\n"
+"%s"
+
+#: porthole/backends/utilities.py porthole/packagebook/depends.py
 msgid "Unknown"
 msgstr "Unbekannt"
 
@@ -2125,6 +2144,12 @@ msgstr "Hinweis"
 #: porthole/terminal/constants.py
 msgid "Emerge queue"
 msgstr "Emerge-Warteschlange"
+
+#: porthole/terminal/notebook.py
+#, python-format
+msgid "*** The first %d lines were removed, there is too much output\n"
+msgstr ""
+"*** Die ersten %d Zeilen wurden entfernt, es gibt zu viel Ausgabe\n"
 
 #: porthole/terminal/queue_timer.py
 #, python-format

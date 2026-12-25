@@ -232,6 +232,7 @@ class MainWindow:
         self.progressbar = self.wtree.get_object("progressbar1")
         self.set_cancel_btn(OFF)
         db.db.set_callback(self.update_db_read)
+        portage_lib.settings.set_ready_callback(Dispatcher(self.packages_ready))
         # init some dictionaries
         self.current_cat_name = {}
         self.current_cat_cursor = {}
@@ -307,7 +308,12 @@ class MainWindow:
     def sync_callback(self):
         """re-initializes portage so it uses the new metadata cache
            then init our db"""
-        portage_lib.settings.reset()
+        try:
+            portage_lib.settings.reset()
+        except portage_lib.RepositoryError as e:
+            debug.dprint("MAINWINDOW: sync_callback(); %s" % e)
+            message_dialog(self.mainwindow, Gtk.MessageType.ERROR, Gtk.ButtonsType.CLOSE, str(e))
+            return
         self.new_sync = True
         self.reload_db()
         self.refresh()
@@ -978,6 +984,20 @@ class MainWindow:
         """Show about dialog."""
         AboutDialog()
 
+    def packages_ready(self, names):
+        """portage needed so long for some ebuilds of these packages that they were
+        displayed without them, but now there is more known"""
+        debug.dprint("MAINWINDOW: packages_ready(); %s" % names)
+        for name in names:
+            package = db.db.get_package(name)
+            if package:
+                package.forget_info()
+        self.package_view.update_packages(names)
+        package = self.packagebook.package
+        if package and package.full_name in names:
+            package.forget_info()
+            self.packagebook.set_package(package)
+
     def refresh(self):
         """Refresh PackageView"""
         debug.dprint("MAINWINDOW: refresh()")
@@ -1100,7 +1120,6 @@ class MainWindow:
             if not self.loaded[INDEX_TYPES[x]]:
                 debug.dprint("MAINWINDOW: view_filter_changed(); calling load_reader_list('" + INDEX_TYPES[x] + "') reader_running = %s ********************************" %self.reader_running)
                 self.load_reader_list(INDEX_TYPES[x])
-                self.package_view.clear()
                 self.category_view.clear()
                 debug.dprint("MAINWINDOW: view_filter_changed(); back from load_reader_list('" + INDEX_TYPES[x] + "')")
             else:
@@ -1109,6 +1128,7 @@ class MainWindow:
             debug.dprint("MAINWINDOW: view_filter_changed(); init package_view")
             self.package_view._init_view()
 
+        self.package_view.clear() # it still has the packages of the last category
         debug.dprint("MAINWINDOW: view_filter_changed(); reselect category & package (maybe)")
         if cat != None: # and pack != None:
             self.select_category_package(cat, pack, x)

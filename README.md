@@ -10,7 +10,7 @@ Porthole is partially based on an earlier program called gportage, which has bee
 
 ## What's New in 1.0.1
 
-This version fixes security problems. Most important, the output of a package that is being built could get your doas password on systems that hide the processes of other users (`hidepid`), and packages from an untrusted overlay could freeze Porthole.
+This version fixes security problems. Most important, the output of a package that is being built could get your doas password on systems that hide the processes of other users (`hidepid`), and packages from an untrusted overlay could freeze Porthole or fill the memory.
 
 ## What's New in 1.0.0
 

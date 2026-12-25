@@ -100,6 +100,53 @@ def test_dependencies_load_when_expanded(window):
     window.packagebook.notebook.set_current_page(0)
 
 
+def test_change_the_category(window, monkeypatch):
+    """the information about every package that was left in the list was loaded, for up to 20 seconds"""
+    loaded = []
+    set_package = window.packagebook.set_package
+    monkeypatch.setattr(window.packagebook, "set_package",
+                        lambda package: loaded.append(package.full_name) or set_package(package))
+    for category, name in (("sys-apps", "portage"), ("sys-devel", "gcc"), ("sys-apps", "portage")):
+        select(window, category, name)
+    assert set(loaded) == {"sys-apps/portage", "sys-devel/gcc"}
+    model = window.package_view.get_model()
+    assert model.get_iter_first()
+    window.widget["view_filter"].set_active(1)
+    assert not window.package_view.get_model().get_iter_first()  # no category is selected in this view
+    window.widget["view_filter"].set_active(0)
+    run_for(0.3)
+    assert window.current_cat_name["All"] == "sys-apps" and len(model) > 10
+
+
+def test_packages_that_are_ready_later(window):
+    """the ebuilds of a package took so long that it was shown without them"""
+    from porthole.views.models import MODEL_ITEM
+
+    select(window, "sys-apps", "portage")
+    wait_for(lambda: not window.package_view.info_source)
+    package = window.packagebook.package
+    expected = package.get_versions()
+    package.versions = package.best_ebuild = package.latest_ebuild = None
+    row = next(row for row in window.package_view.get_model() if row[MODEL_ITEM["package"]] is package)
+    recommended = row[MODEL_ITEM["recommended"]]
+    package.versions = []
+    row[MODEL_ITEM["recommended"]] = "masked"
+    window.packages_ready({"sys-apps/portage", "a/missing"})
+    wait_for(lambda: not window.package_view.update_source)
+    assert row[MODEL_ITEM["recommended"]] == recommended != "masked"
+    assert window.packagebook.package is package and package.get_versions() == expected
+
+
+def test_long_description(window, monkeypatch):
+    from porthole.backends.properties import Properties
+    from porthole.views.models import MODEL_ITEM
+
+    monkeypatch.setattr(Properties, "description", property(lambda self: "w" * 60000), raising=False)
+    select(window, "sys-apps", "portage")
+    wait_for(lambda: not window.package_view.info_source)
+    assert {len(row[MODEL_ITEM["description"]]) for row in window.package_view.get_model()} == {303}
+
+
 @pytest.mark.parametrize("view", range(1, 6))
 def test_views(window, view):
     window.wtree.get_object("search_entry").set_text("portage")
@@ -171,6 +218,20 @@ def test_advanced_emerge_with_long_names(window, monkeypatch):
     assert [flag for button, flag in dialog.ufList] == ["w" * 20000, "short"]
     dialog.window.destroy()
     assert width < 1280
+
+
+def test_advanced_emerge_without_a_version(window, monkeypatch):
+    """portage can't use any of the ebuilds, the buttons raised errors"""
+    from porthole.advancedemerge import advemerge
+    from porthole.db.package import Package
+
+    package = Package("a/b")
+    monkeypatch.setattr(package, "get_versions", lambda include_masked=True: [])
+    dialog = advemerge.AdvancedEmergeDialog(package, None, None)
+    buttons = [dialog.wtree.get_object("okbutton1"), dialog.btnPkgUse, dialog.btnMakeConf, dialog.btnPkgKeywords]
+    assert not any(button.get_sensitive() for button in buttons)
+    dialog.wtree.get_object("cbVerbose").set_active(True)
+    dialog.window.destroy()
 
 
 def test_advanced_emerge_without_a_package(window):
@@ -316,6 +377,42 @@ def test_command_that_is_added_before_all_output_is_shown(window, monkeypatch, t
     run_for(0.5)
     window.process_manager.window.hide()
     assert log.read_text().split() == ["first", "second"]
+
+
+def test_output_without_an_end(window, monkeypatch, tmp_path):
+    """the oldest lines are removed, the numbers of the other ones stay the same"""
+    from porthole.terminal import notebook
+
+    run_and_wait(window, "true")
+    monkeypatch.setattr(notebook, "BLOCK_SIZE", 100000)
+    manager = window.process_manager
+    manager.clear_buffer(None)
+    term = manager.term
+    term.notebook.set_current_page(term.notebook.page_num(term.process_tab))
+    output = run_and_wait(window, "for i in $(seq 9000); do echo line $i; [ $((i % 9)) = 0 ] && echo warning: $i; done; true")
+    process, warnings = output.splitlines(), text(term.view_buffer[1]).splitlines()
+    assert 1000 < len(process) < 9000 and "too much output" in process[0]
+    numbers = [int(line.split()[0]) for line in process[1:]]
+    assert numbers == list(range(numbers[0], numbers[0] + len(numbers))) and numbers[0] == term.removed_lines[0] + 2
+    lines = {line.split()[0]: line for line in process[1:]}
+    visible = [line for line in warnings if line.split()[0] in lines]
+    assert visible and all(lines[line.split()[0]] == line for line in visible)
+    # it still shows the end
+    wait_for(lambda: term.is_at_bottom(0), 10)
+    assert term.auto_scroll[0]
+    # it stays where the user has moved it
+    run_for(1.1)
+    term.vadjustment[0].set_value(term.vadjustment[0].get_value() - 2000)
+    run_and_wait(window, "seq 500")
+    assert not term.auto_scroll[0] and not term.is_at_bottom(0)
+    log = tmp_path / "log"
+    manager.filename, manager.buffer_num, manager.buffer_to_save = str(log), 0, term.view_buffer[0]
+    assert manager.save_buffer()
+    assert "too much output" in log.read_text().splitlines()[0]
+    manager.clear_buffer(None)
+    assert term.removed_lines == [0] * 4 and not any(term.block_marks)
+    term.auto_scroll[0] = True
+    manager.window.hide()
 
 
 @pytest.mark.parametrize("command, char, count", [
@@ -536,6 +633,23 @@ def test_dialogs_with_a_long_command(window, queue, monkeypatch):
     window.restore_queue()
     assert len(sizes) == 2
     assert all(width < 1000 and height < 700 for width, height in sizes), sizes
+
+
+def test_sync_with_an_endless_file(window, monkeypatch):
+    """portage would read it until the memory is full"""
+    from porthole import mainwindow
+    from porthole.backends import portagelib, portdb
+
+    def check():
+        raise portdb.RepositoryError("profiles/package.mask")
+
+    messages = []
+    old = portagelib.settings.portdb
+    monkeypatch.setattr(portagelib, "check_repositories", check)
+    monkeypatch.setattr(mainwindow, "message_dialog", lambda *args: messages.append(args[-1]))
+    window.sync_callback()
+    portagelib.reload_portage()
+    assert messages == ["profiles/package.mask"] and portagelib.settings.portdb is old
 
 
 def test_queue_is_restored(window, queue, monkeypatch):

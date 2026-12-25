@@ -485,8 +485,13 @@ class AdvancedEmergeDialog:
         return command
 
     def display_emerge_command(self):
+        # there is no version if portage can't use any of the ebuilds
+        self.wtree.get_object("okbutton1").set_sensitive(self.current_verInfo is not None)
         if self.current_verInfo is not None:
             self.command_buffer.set_text(self.get_command())
+        else:
+            for button in (self.btnPkgUse, self.btnMakeConf, self.btnPkgKeywords):
+                button.set_sensitive(False)
 
     def build_use_flag_widget(self, use_flags, ebuild):
         """ Create a table layout and populate it with 

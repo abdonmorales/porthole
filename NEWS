@@ -15,6 +15,21 @@
     * Security: a very long reason for a mask does not push the question and the buttons out of the
       screen anymore when you emerge a masked package.
 
+    * Security: an ebuild that never ends, or that is a link to a file without an end, does not
+      hang Porthole anymore.  It is stopped after a while, with everything that it has started,
+      and it can not fill the memory.  Porthole does not wait longer than a few seconds for the
+      ebuilds of an overlay, the list is updated when there is more known about them.
+
+    * Security: Porthole does not start if an overlay has a file in its profiles that has no end or
+      is far too large, but tells you which one it is.  Portage would read it until the memory is
+      full.  When you sync such an overlay Porthole goes on with what it had before.
+
+    * Security: the package sets that an overlay defines in its sets.conf are not loaded anymore
+      when Porthole starts.  It does not use them, and one could have all files of the computer.
+
+    * Security: the output in the terminal has a limit, a build could fill the memory with it.  A
+      tab keeps about 500000 lines, the oldest ones are removed.
+
     * Security: other users can not read the ~/.porthole directory if Porthole creates it, it was
       readable for everybody.  To change an older one use "chmod 700 ~/.porthole".
 
@@ -37,10 +52,20 @@
     * An ebuild that can not be read does not stop the search for upgrades anymore, and neither
       does selecting a package at the same moment.
 
+    * Selecting another category is fast again.  It could take more than 20 seconds if a package
+      was selected.
+
+    * The terminal follows the output again if there is a lot of it.
+
+    * Porthole tells you if Portage can not read its configuration or a repository, instead of
+      stopping with an error.
+
     * The help links to the official Gentoo wiki.  The old page on gentoo-wiki.com is gone.
 
     * A line that is overwritten, like the prompt of doas, is not shown without its first
       characters anymore.
+
+    * Advanced Emerge does not cause an error anymore for a package without a usable version.
 
     * The Advanced Emerge button without a selected package, Save Log in the Queue tab, and a
       second search while the descriptions are loading do not cause an error anymore.
