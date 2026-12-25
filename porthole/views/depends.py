@@ -374,7 +374,7 @@ class DependsView(CommonTreeView):
         arch = "~" + portage_lib.get_arch()
         package = utils.get_treeview_selection(self, 2)
         debug.dprint("DependsView: dependsview add_keyword(); %s %s" % (package.full_name, arch))
-        db.userconfigs.set_user_config('KEYWORDS', name=package.full_name, add=arch, callback=package.update_info)
+        db.userconfigs.ask_and_set('KEYWORDS', self.get_toplevel(), name=package.full_name, add=arch, callback=package.update_info)
 
     def adv_emerge(self, widget):
         self.dispatch(["adv_emerge"], {'caller': "DependsView: emerge()", 'package': utils.get_treeview_selection(self, 2)})

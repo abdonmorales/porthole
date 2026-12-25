@@ -7,229 +7,583 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Porthole-0.5.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2009-10-18 20:49-0700\n"
+"POT-Creation-Date: 2026-12-25 02:50+0000\n"
 "PO-Revision-Date: 2009-10-20 22:38-0800\n"
 "Last-Translator: Brian Dolbec <dol-sen@sourceforge.net>\n"
 "Language-Team: \n"
+"Language: pl\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"X-Poedit-Language: Polish\n"
+"Plural-Forms: nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 "
+"|| n%100>=20) ? 1 : 2);\n"
 "X-Poedit-Country: POLAND\n"
+"X-Poedit-Language: Polish\n"
 
-#: porthole/glade/about.glade.h:1
-msgid "A GTK+ frontend to Portage"
-msgstr "Graficzna nakÅadka w GTK+ na Portage"
+#: porthole/advancedemerge/advemerge.py
+#, python-format
+msgid "Advanced Emerge Settings for %s"
+msgstr "Zaawansowane ustawienia Emerge dla %s"
 
-#: porthole/glade/about.glade.h:2
+#: porthole/advancedemerge/advemerge.py
+#, python-format
+msgid "Slot:%s"
+msgstr "Slot:%s"
+
+#: porthole/advancedemerge/advemerge.py
+#, no-python-brace-format
+msgid "   {unavailable}"
+msgstr "   {niedostępny}"
+
+#: porthole/advancedemerge/advemerge.py
+msgid "   (unstable)"
+msgstr " (niestabilny)"
+
+#: porthole/advancedemerge/advemerge.py
+msgid "   [MASKED]"
+msgstr " [ZAMASKOWANY]"
+
+#: porthole/advancedemerge/advemerge.py
+msgid "   (recommended) (downgrade)"
+msgstr " (zalecane) (obniżenie wersji)"
+
+#: porthole/advancedemerge/advemerge.py
+msgid "   (recommended)"
+msgstr " (zalecane)"
+
+#: porthole/advancedemerge/advemerge.py
+msgid "   [installed]"
+msgstr " [zainstalowane]"
+
+#: porthole/advancedemerge/advemerge.py
+msgid "Unsupported use flag"
+msgstr "Niewspierana flaga USE"
+
+#: porthole/advancedemerge/advemerge.py porthole/db/package.py
+#: porthole/mainwindow.py porthole/packagebook/depends.py
+#: porthole/packagebook/summary.py porthole/readers/deprecated.py
+#: porthole/readers/sets.py porthole/readers/upgradeables.py
+#: porthole/views/needed_by.py porthole/views/package.py
+msgid "None"
+msgstr "Brak"
+
+#: porthole/backends/portagelib.py
+msgid ""
+"Could not find portage module.\n"
+"Are you sure this is a Gentoo system?"
+msgstr ""
+"Nie mogę znaleść Portage\n"
+" Czy to Gentoo?"
+
+#: porthole/backends/portagelib.py
+msgid "No masking reason given"
+msgstr "Nie podano powodu maskowania"
+
+#: porthole/backends/utilities.py
+msgid "Unknown"
+msgstr "Nieznany"
+
+#: porthole/config/preferences.py
+msgid "Sync"
+msgstr "Sync"
+
+#: porthole/config/preferences.py
+msgid "WebRsync"
+msgstr "WebRsync"
+
+#: porthole/db/user_configs.py
+#, python-format
+msgid "Porthole: Please select the %s file to use"
+msgstr "Porthole: wybierz plik %s, który ma zostać użyty"
+
+#: porthole/db/user_configs.py
+#, python-format
+msgid ""
+"Add this to %(file)s?\n"
+"\n"
+"%(entry)s"
+msgstr ""
+"Dodać to do %(file)s?\n"
+"\n"
+"%(entry)s"
+
+#: porthole/dialogs/about.py
+#, python-format
+msgid "About Porthole %s"
+msgstr "Porthole %s"
+
+#: porthole/dialogs/command.py
+msgid "command line entry"
+msgstr "wpis wiersza poleceń"
+
+#: porthole/dialogs/comment.py
+msgid "Change the configuration"
+msgstr "Zmień konfigurację"
+
+#: porthole/dialogs/comment.py
+msgid "_Comment (optional):"
+msgstr "_Komentarz (opcjonalny):"
+
+#: porthole/dialogs/fileselector.py porthole/terminal/terminal.py
+#, python-format
+msgid "Ovewrite existing file '%s'?"
+msgstr "Nadpisz istniejący plik '%s'?"
+
+#: porthole/dialogs/password.py
+msgid "Password Required"
+msgstr "Wymagane hasło"
+
+#: porthole/dialogs/password.py
+msgid "_Cancel"
+msgstr "_Anuluj"
+
+#: porthole/dialogs/password.py
+#, python-format
+msgid ""
+"'sudo -p Password: ' requires your user password to perform the command:\n"
+"'%s'"
+msgstr ""
+"'Sudo' wymaga twojego hasła by wykonać operację:\n"
+" '%s'"
+
+#: porthole/dialogs/password.py
+#, python-format
+msgid ""
+"'sudo: ' requires your user password to perform the command:\n"
+"'%s'"
+msgstr ""
+"'sudo: ' wymaga hasła użytkownika, aby wykonać polecenie:\n"
+"'%s'"
+
+#: porthole/dialogs/password.py
+#, python-format
+msgid ""
+"'su' requires the root password to perform the command:\n"
+"'%s'"
+msgstr ""
+"'su' wymaga hasła roota by wykonać polecenie:\n"
+"'%s'"
+
+#: porthole/dialogs/password.py
+#, python-format
+msgid ""
+"Password Required to perform the command:\n"
+"'%s'"
+msgstr ""
+"Wymagane hasło, aby wykonać polecenie:\n"
+"'%s'"
+
+#: porthole/dialogs/password.py
+msgid "Password: "
+msgstr "Hasło: "
+
+#: porthole/dialogs/simple.py
+msgid "_Yes"
+msgstr "_Tak"
+
+#: porthole/dialogs/simple.py
+msgid "_No"
+msgstr "_Nie"
+
+#: porthole/dialogs/simple.py
+msgid "Loading"
+msgstr "Ładuję"
+
+#: porthole/dialogs/timer.py
+msgid "Queue Timer"
+msgstr "Zegar kolejki"
+
+#: porthole/dialogs/timer.py
+msgid "_Start the queue at"
+msgstr "_Uruchom kolejkę o"
+
+#: porthole/dialogs/timer.py
+msgid "_Pause the queue at"
+msgstr "_Wstrzymaj kolejkę o"
+
+#: porthole/dialogs/timer.py
+msgid ""
+"The queue waits until it is time to start it. A command that is running at "
+"the time to pause will finish, but the next one does not start.\n"
+"\n"
+"Porthole has to stay open until then. If a command needs your password and "
+"you have not entered it before, it will wait for it."
+msgstr ""
+"Kolejka czeka na godzinę uruchomienia. Polecenie działające w chwili "
+"wstrzymania zostanie dokończone, ale następne się nie rozpocznie.\n"
+"\n"
+"Porthole musi do tego czasu pozostać otwarte. Jeśli polecenie potrzebuje "
+"hasła, a nie zostało ono wcześniej podane, będzie na nie czekać."
+
+#: porthole/glade/about.glade
 msgid "About"
 msgstr "O Programie"
 
-#: porthole/glade/about.glade.h:3
-msgid "Authors"
-msgstr ""
-
-#: porthole/glade/about.glade.h:4
-msgid "Copyright (c) 2003 - 2008"
-msgstr "Copyright (c) 2003 - 2008"
-
-#: porthole/glade/about.glade.h:5
-#: porthole/glade/config.glade.h:48
-msgid "License"
-msgstr "Licencja"
-
-#: porthole/glade/about.glade.h:6
+#: porthole/glade/about.glade
 msgid "_Homepage"
 msgstr "_Strona Projektu"
 
-#: porthole/glade/advemerge.glade.h:1
-msgid "  |__"
-msgstr "  |__"
+#: porthole/glade/about.glade
+msgid "A GTK+ frontend to Portage"
+msgstr "Graficzna nakładka w GTK+ na Portage"
 
-#: porthole/glade/advemerge.glade.h:2
-#, fuzzy
+#: porthole/glade/about.glade
+msgid "Authors"
+msgstr "Autorzy"
+
+#: porthole/glade/about.glade porthole/glade/config.glade
+msgid "License"
+msgstr "Licencja"
+
+#: porthole/glade/about.glade
+msgid "Copyright (c) 2003 - 2008"
+msgstr "Copyright (c) 2003 - 2008"
+
+#: porthole/glade/advemerge.glade
+msgid ""
+"--buildpkgonly (-B)\n"
+"Creates binary packages for all ebuilds processed without actually merging  "
+"the  packages.   This  comes  with  the caveat that all build-time "
+"dependencies must already be emerged on the system."
+msgstr ""
+"--buildpkgonly (-B)\n"
+"Tworzy pakiety binarne dla wszystkich przetwarzanych ebuildów, ale ich nie "
+"instaluje. Wszystkie zależności kompilacji muszą być już zainstalowane w "
+"systemie."
+
+#: porthole/glade/advemerge.glade
+msgid "buildpkgonly"
+msgstr "buildpkgonly"
+
+#: porthole/glade/advemerge.glade
 msgid ""
 " --buildpkg (-b)\n"
-"Tells emerge to build binary packages for all ebuilds processed in addition to actually merging the packages.  Useful for maintainers or if you administrate multiple Gentoo Linux systems (build  once,  emerge  tbz2s  everywhere). The  package  will be created in the ${PKGDIR}/All directory.  An alternative for already-merged packages is to use quickpkg which creates a tbz2 from the live filesystem."
+"Tells emerge to build binary packages for all ebuilds processed in addition "
+"to actually merging the packages.  Useful for maintainers or if you "
+"administrate multiple Gentoo Linux systems (build  once,  emerge  tbz2s  "
+"everywhere). The  package  will be created in the ${PKGDIR}/All directory.  "
+"An alternative for already-merged packages is to use quickpkg which creates "
+"a tbz2 from the live filesystem."
 msgstr ""
 " --buildpkg (-b)\n"
-"KaÅ¼e emerge oprÃ³cz instalacji pakietÃ³w budowaÄ takÅ¼e spakowane pakiety binarne. Przydatne gdy masz kilka systemÃ³w z Gentoo (kompilujesz raz, instalujesz binarki szybko na wszystkich maszynach. Pakiety bÄdÄ w ${PKGDIR}/All - zazwyczaj /usr/portage/packages/All"
+"Tworzy pakiety binarne dla wszystkich przetwarzanych ebuildów, a także je "
+"instaluje. Przydatne dla opiekunów pakietów i administratorów wielu systemów "
+"Gentoo Linux (jedna kompilacja, instalacja tbz2 wszędzie). Pakiet powstaje w "
+"katalogu ${PKGDIR}/All. Dla już zainstalowanych pakietów można użyć "
+"quickpkg, który tworzy tbz2 z działającego systemu plików."
 
-#: porthole/glade/advemerge.glade.h:4
-#, fuzzy
+#: porthole/glade/advemerge.glade
+msgid "buildpkg"
+msgstr "buildpkg"
+
+#: porthole/glade/advemerge.glade
 msgid ""
-" --color < y | n >\n"
-"Enable or disable color output.  This option will override NOCOLOR (see make.conf(5)) and may also be used to force color output when stdout is not a tty (by default, color is disabled unless stdout is a tty)."
-msgstr " --color < y | n >\n"
+"--ask (-a)\n"
+"Before performing the action, display what will take place (server info for "
+"--sync, --pretend output for merge, and so  forth),  then ask whether to "
+"proceed with the action or abort.  Using --ask is more efficient than using "
+"--pretend and then executing the same command without --pretend, as "
+"dependencies will only need to be  calculated  once.   WARNING:  If the "
+"\"Enter\" key is pressed at the prompt (with no other input), it is "
+"interpreted as acceptance of the first choice.  Note that the input buffer "
+"is not cleared prior to the prompt, so an accidental press of the \"Enter\" "
+"key at any time prior to the prompt will be interpreted as a choice!"
+msgstr ""
+"--ask (-a)\n"
+"Przed wykonaniem czynności pokazuje, co się stanie (informacje o serwerze "
+"dla --sync, wynik --pretend dla instalacji itd.), a następnie pyta, czy ją "
+"wykonać, czy przerwać. Użycie --ask jest wydajniejsze niż --pretend i "
+"ponowne wykonanie tego samego polecenia bez --pretend, bo zależności są "
+"obliczane tylko raz. UWAGA: naciśnięcie samego klawisza \"Enter\" przy "
+"pytaniu oznacza wybór pierwszej odpowiedzi. Bufor wejścia nie jest "
+"czyszczony przed pytaniem, więc przypadkowe naciśnięcie klawisza \"Enter\" "
+"przed pytaniem zostanie uznane za odpowiedź!"
 
-#: porthole/glade/advemerge.glade.h:6
-#, fuzzy
+#: porthole/glade/advemerge.glade
+msgid "ask"
+msgstr "ask"
+
+#: porthole/glade/advemerge.glade
+msgid ""
+"--alphabetical\n"
+"When  displaying  USE  and  other  flag output, combines the enabled and "
+"disabled lists into one list and sorts the whole list alphabetically."
+msgstr ""
+"--alphabetical\n"
+"Przy wyświetlaniu flag USE i innych łączy listy flag włączonych i "
+"wyłączonych w jedną i sortuje ją alfabetycznie."
+
+#: porthole/glade/advemerge.glade
+msgid "alphabetical"
+msgstr "alphabetical"
+
+#: porthole/glade/advemerge.glade
+msgid ""
+"--debug (-d)\n"
+"Tells emerge to run the emerge command in --debug mode. In this mode the "
+"bash build environment will run with  the -x  option,  causing  it  to "
+"output verbose debugging information to stdout.  This also enables a "
+"plethora of other output mostly dependency resolution messages)."
+msgstr ""
+"--debug (-d)\n"
+"Uruchamia emerge w trybie --debug. W tym trybie środowisko kompilacji bash "
+"działa z opcją -x, która wypisuje szczegółowe informacje na standardowe "
+"wyjście. Włącza też wiele innych komunikatów, głównie o rozwiązywaniu "
+"zależności."
+
+#: porthole/glade/advemerge.glade
+msgid "debug"
+msgstr "debug"
+
+#: porthole/glade/advemerge.glade
+msgid ""
+"--deep (-D)\n"
+"This flag forces emerge to consider the entire dependency tree of packages, "
+"instead of checking only the  immediate dependencies of the packages.  As an "
+"example, this catches updates in libraries that are not directly listed in "
+"the dependencies of a package.  Also see --with-bdeps for behavior with "
+"respect to build time dependencies that are not strictly required."
+msgstr ""
+"--deep (-D)\n"
+"Emerge sprawdza całe drzewo zależności pakietów, a nie tylko ich "
+"bezpośrednie zależności. Wykrywa to na przykład aktualizacje bibliotek, "
+"które nie są bezpośrednio wymienione w zależnościach pakietu. Zobacz też --"
+"with-bdeps, jeśli chodzi o zależności kompilacji, które nie są bezwzględnie "
+"wymagane."
+
+#: porthole/glade/advemerge.glade
+msgid "deep"
+msgstr "deep"
+
+#: porthole/glade/advemerge.glade
+msgid ""
+"--emptytree (-e)\n"
+"Reinstalls  all  world  packages  and their dependencies to the current USE "
+"specifications while differing from the installed set of packages as little "
+"as possible.  You should run with --pretend first to make sure  the  result  "
+"is what you expect."
+msgstr ""
+"--emptytree (-e)\n"
+"Instaluje ponownie wszystkie pakiety z world i ich zależności według "
+"bieżących ustawień USE, jak najmniej odbiegając od zainstalowanego zestawu "
+"pakietów. Najpierw uruchom z --pretend, aby upewnić się, że wynik jest "
+"zgodny z oczekiwaniami."
+
+#: porthole/glade/advemerge.glade
+msgid "emptytree"
+msgstr "emptytree"
+
+#: porthole/glade/advemerge.glade
+msgid ""
+"--fetchonly (-f)\n"
+"Instead  of  doing  any  package  building,  just perform fetches for all "
+"packages (the main package as well as all dependencies)."
+msgstr ""
+"--fetchonly (-f)\n"
+"Zamiast kompilować pakiety, tylko pobiera pliki wszystkich pakietów "
+"(głównego i wszystkich zależności)."
+
+#: porthole/glade/advemerge.glade
+msgid "fetchonly"
+msgstr "fetchonly"
+
+#: porthole/glade/advemerge.glade
+msgid ""
+"--fetch-all-uri (-F)\n"
+"Instead of doing any package building, just perform fetches for all packages "
+"(the  main  package  as  well  as  all dependencies), grabbing all potential "
+"files."
+msgstr ""
+"--fetch-all-uri (-F)\n"
+"Zamiast kompilować pakiety, tylko pobiera pliki wszystkich pakietów "
+"(głównego i wszystkich zależności), w tym wszystkie potencjalne pliki."
+
+#: porthole/glade/advemerge.glade
+msgid "fetch-all-uri"
+msgstr "fetch-all-uri"
+
+#: porthole/glade/advemerge.glade
+msgid ""
+"--getbinpkg (-g)\n"
+"Using  the server and location defined in PORTAGE_BINHOST (see "
+"make.conf(5)), portage will download the information from each binary "
+"package found and it will use that information to help build the  "
+"dependency  list.   This  option implies -k.  (Use -gK for binary-only "
+"merging.)"
+msgstr ""
+"--getbinpkg (-g)\n"
+"Korzystając z serwera i położenia podanych w PORTAGE_BINHOST (zobacz "
+"make.conf(5)), portage pobiera informacje z każdego znalezionego pakietu "
+"binarnego i używa ich do utworzenia listy zależności. Ta opcja włącza też "
+"-k. (Użyj -gK, aby instalować tylko pakiety binarne.)"
+
+#: porthole/glade/advemerge.glade
+msgid "getbinpkg"
+msgstr "getbinpkg"
+
+#: porthole/glade/advemerge.glade
+msgid ""
+"--getbinpkgonly (-G)\n"
+"This option is identical to -g, as above, except it will not use ANY "
+"information from the local machine.  All binaries will be downloaded from "
+"the remote server without consulting packages existing in the  local  "
+"packages  directory."
+msgstr ""
+"--getbinpkgonly (-G)\n"
+"Ta opcja działa jak -g, ale nie używa ŻADNYCH informacji z lokalnego "
+"komputera. Wszystkie pakiety binarne są pobierane ze zdalnego serwera bez "
+"sprawdzania pakietów w lokalnym katalogu."
+
+#: porthole/glade/advemerge.glade
+msgid "getbinpkgonly"
+msgstr "getbinpkgonly"
+
+#: porthole/glade/advemerge.glade
 msgid ""
 " --ignore-default-opts\n"
 "Causes EMERGE_DEFAULT_OPTS (see make.conf(5)) to be ignored."
-msgstr " --ignore-default-opts\n"
+msgstr ""
+" --ignore-default-opts\n"
+"Powoduje pominięcie EMERGE_DEFAULT_OPTS (zobacz make.conf(5))."
 
-#: porthole/glade/advemerge.glade.h:8
-#, fuzzy
+#: porthole/glade/advemerge.glade
+msgid "ignore-default-opts"
+msgstr "ignore-default-opts"
+
+#: porthole/glade/advemerge.glade
 msgid ""
 " --newuse (-N)\n"
-"Tells  emerge  to  include  installed  packages  where  USE flags have changed since compilation.  USE flag changes include: \n"
+"Tells  emerge  to  include  installed  packages  where  USE flags have "
+"changed since compilation.  USE flag changes include: \n"
 "\n"
 "  A USE flag was added to a package.\n"
 "    A USE flag was removed from a package.\n"
 "    A USE flag was turned on for a package.\n"
 "    A USE flag was turned off for a package.\n"
 "\n"
-"USE flags may be toggled by your profile as well as your USE and package.use settings."
-msgstr " --newuse (-N)\n"
+"USE flags may be toggled by your profile as well as your USE and package.use "
+"settings."
+msgstr ""
+" --newuse (-N)\n"
+"Uwzględnia zainstalowane pakiety, których flagi USE zmieniły się od czasu "
+"kompilacji. Zmiany flag USE to: \n"
+"\n"
+"  Do pakietu dodano flagę USE.\n"
+"    Z pakietu usunięto flagę USE.\n"
+"    Flaga USE została włączona dla pakietu.\n"
+"    Flaga USE została wyłączona dla pakietu.\n"
+"\n"
+"Flagi USE mogą być przełączane przez profil oraz przez ustawienia USE i "
+"package.use."
 
-#: porthole/glade/advemerge.glade.h:17
-#, fuzzy
+#: porthole/glade/advemerge.glade
+msgid "newuse"
+msgstr "newuse"
+
+#: porthole/glade/advemerge.glade
 msgid ""
 " --noconfmem\n"
-"Causes  portage  to  disregard merge records indicating that a config file inside of a CONFIG_PROTECT directory has\n"
-"been merged already.  Portage will normally merge those files only once to prevent the user from dealing  with  the\n"
-"same config multiple times.  This flag will cause the file to always be merged."
+"Causes  portage  to  disregard merge records indicating that a config file "
+"inside of a CONFIG_PROTECT directory has\n"
+"been merged already.  Portage will normally merge those files only once to "
+"prevent the user from dealing  with  the\n"
+"same config multiple times.  This flag will cause the file to always be "
+"merged."
 msgstr ""
 " --noconfmem\n"
-"Nakazuje portage wielokrotnÄ instalacjÄ plikÃ³w do folderÃ³w oznaczonych jako CONFIG_PROTECT. Normalnie jeÅ¼eli pliki sÄ juÅ¼ tam obecne to nie zostanÄ ponownie zainstalowane."
+"Portage pomija zapisy o tym, że plik konfiguracyjny w katalogu "
+"CONFIG_PROTECT został już\n"
+"scalony. Zwykle portage scala te pliki tylko raz, aby użytkownik nie musiał "
+"zajmować się tą samą\n"
+"konfiguracją wielokrotnie. Z tą opcją plik zawsze zostanie scalony."
 
-#: porthole/glade/advemerge.glade.h:21
-#, fuzzy
-msgid ""
-" --oneshot (-1)\n"
-"Emerge as normal, but do not add the packages to the world file for later updating."
-msgstr ""
-" --oneshot (-1)\n"
-"Instaluje pakiety normalnie, z tym Å¼e nie dodaje wpisu o pakiecie do profilu world przez co pakiet nie jest brany pod uwagÄ przy wyszukiwaniu aktualizacji"
+#: porthole/glade/advemerge.glade
+msgid "noconfmem"
+msgstr "noconfmem"
 
-#: porthole/glade/advemerge.glade.h:23
-#, fuzzy
-msgid ""
-"--alphabetical\n"
-"When  displaying  USE  and  other  flag output, combines the enabled and disabled lists into one list and sorts the whole list alphabetically."
-msgstr "--alphabetical\n"
-
-#: porthole/glade/advemerge.glade.h:25
-#, fuzzy
-msgid ""
-"--ask (-a)\n"
-"Before performing the action, display what will take place (server info for --sync, --pretend output for merge, and so  forth),  then ask whether to proceed with the action or abort.  Using --ask is more efficient than using --pretend and then executing the same command without --pretend, as dependencies will only need to be  calculated  once.   WARNING:  If the \"Enter\" key is pressed at the prompt (with no other input), it is interpreted as acceptance of the first choice.  Note that the input buffer is not cleared prior to the prompt, so an accidental press of the \"Enter\" key at any time prior to the prompt will be interpreted as a choice!"
-msgstr "--ask (-a)\n"
-
-#: porthole/glade/advemerge.glade.h:27
-#, fuzzy
-msgid ""
-"--buildpkgonly (-B)\n"
-"Creates binary packages for all ebuilds processed without actually merging  the  packages.   This  comes  with  the caveat that all build-time dependencies must already be emerged on the system."
-msgstr ""
-"--buildpkgonly (-B)\n"
-"Tworzy pakiety binarne bez ich instalowania. Wszystkie zaleÅ¼noÅci muszÄ byÄ jednak zainstalowane wczeÅniej"
-
-#: porthole/glade/advemerge.glade.h:29
-#, fuzzy
-msgid ""
-"--columns\n"
-"Used alongside --pretend to cause the package name, new version, and old version to be displayed in an aligned format for easy cut-n-paste."
-msgstr "--columns\n"
-
-#: porthole/glade/advemerge.glade.h:31
-#, fuzzy
-msgid ""
-"--debug (-d)\n"
-"Tells emerge to run the emerge command in --debug mode. In this mode the bash build environment will run with  the -x  option,  causing  it  to output verbose debugging information to stdout.  This also enables a plethora of other output mostly dependency resolution messages)."
-msgstr ""
-"--debug (-d)\n"
-"KaÅ¼e emerge wykonywaÄ operacje w trybie raportowania (debug mode). Przydatne przy wyszukiwaniu bÅÄdÃ³w skÅadniowych poleceÅ basha"
-
-#: porthole/glade/advemerge.glade.h:33
-#, fuzzy
-msgid ""
-"--deep (-D)\n"
-"This flag forces emerge to consider the entire dependency tree of packages, instead of checking only the  immediate dependencies of the packages.  As an example, this catches updates in libraries that are not directly listed in the dependencies of a package.  Also see --with-bdeps for behavior with respect to build time dependencies that are not strictly required."
-msgstr ""
-"--deep (-D)\n"
-"W poÅÄczeniu z opcjÄ aktualizacji flaga ta kaÅ¼e emerge sprawdziÄ emerge caÅe drzewo zaleÅ¼noÅci pakietÃ³w a nie tylko bezpoÅrednie zaleÅ¼noÅci. Przydatne przy wyszukiwaniu brakujÄcych zaleÅ¼noÅci nie zaznaczonych w samym instalowanym pakiecie."
-
-#: porthole/glade/advemerge.glade.h:35
-#, fuzzy
-msgid ""
-"--emptytree (-e)\n"
-"Reinstalls  all  world  packages  and their dependencies to the current USE specifications while differing from the installed set of packages as little as possible.  You should run with --pretend first to make sure  the  result  is what you expect."
-msgstr "--emptytree (-e)\n"
-
-#: porthole/glade/advemerge.glade.h:37
-#, fuzzy
-msgid ""
-"--fetch-all-uri (-F)\n"
-"Instead of doing any package building, just perform fetches for all packages (the  main  package  as  well  as  all dependencies), grabbing all potential files."
-msgstr ""
-"--fetch-all-uri (-F)\n"
-"Pobiera pakiety bez ich instalacji"
-
-#: porthole/glade/advemerge.glade.h:39
-#, fuzzy
-msgid ""
-"--fetchonly (-f)\n"
-"Instead  of  doing  any  package  building,  just perform fetches for all packages (the main package as well as all dependencies)."
-msgstr ""
-"--fetchonly (-f)\n"
-"Pobiera pakiety bez ich instalacji"
-
-#: porthole/glade/advemerge.glade.h:41
-#, fuzzy
-msgid ""
-"--getbinpkg (-g)\n"
-"Using  the server and location defined in PORTAGE_BINHOST (see make.conf(5)), portage will download the information from each binary package found and it will use that information to help build the  dependency  list.   This  option implies -k.  (Use -gK for binary-only merging.)"
-msgstr "--getbinpkg (-g)\n"
-
-#: porthole/glade/advemerge.glade.h:43
-#, fuzzy
-msgid ""
-"--getbinpkgonly (-G)\n"
-"This option is identical to -g, as above, except it will not use ANY information from the local machine.  All binaries will be downloaded from the remote server without consulting packages existing in the  local  packages  directory."
-msgstr "--getbinpkgonly (-G)\n"
-
-#: porthole/glade/advemerge.glade.h:45
-#, fuzzy
+#: porthole/glade/advemerge.glade
 msgid ""
 "--nodeps (-O)\n"
-"Merges  specified  packages  without  merging  any  dependencies.  Note that the build may fail if the dependencies are not satisfied."
+"Merges  specified  packages  without  merging  any  dependencies.  Note that "
+"the build may fail if the dependencies are not satisfied."
 msgstr ""
 "--nodeps (-O)\n"
-"Instaluje wybrane pakiety bez zaleÅ¼noÅci. Instalacja moÅ¼e siÄ nie udaÄ jeÅ¼eli brakuje zaleÅ¼noÅci wymaganych przy kompilacji"
+"Instaluje podane pakiety bez instalowania zależności. Kompilacja może się "
+"nie udać, jeśli zależności nie są spełnione."
 
-#: porthole/glade/advemerge.glade.h:47
-#, fuzzy
+#: porthole/glade/advemerge.glade
+msgid "nodeps"
+msgstr "nodeps"
+
+#: porthole/glade/advemerge.glade
 msgid ""
 "--noreplace (-n) \n"
-"Skips the packages specified on the command-line that have already been installed.  Without this option, any  packages,  ebuilds,  or  deps  you specify on the command-line will cause Portage to remerge the package, even if it is already installed.  Note that Portage will not remerge dependencies by default."
+"Skips the packages specified on the command-line that have already been "
+"installed.  Without this option, any  packages,  ebuilds,  or  deps  you "
+"specify on the command-line will cause Portage to remerge the package, even "
+"if it is already installed.  Note that Portage will not remerge dependencies "
+"by default."
 msgstr ""
 "--noreplace (-n) \n"
-"Opuszcza instalacjÄ pakietÃ³w podanych w wierszu poleceÅ, ktÃ³re sÄ juÅ¼ zainstalowane. Normalnie portage instaluje wszystkie pakiety podane w wierszu poleceÅ."
+"Pomija podane w wierszu poleceń pakiety, które są już zainstalowane. Bez tej "
+"opcji Portage zainstaluje ponownie pakiety, ebuildy i zależności podane w "
+"wierszu poleceń, nawet jeśli są już zainstalowane. Domyślnie Portage nie "
+"instaluje ponownie zależności."
 
-#: porthole/glade/advemerge.glade.h:49
-#, fuzzy
+#: porthole/glade/advemerge.glade porthole/glade/config.glade
+msgid "noreplace"
+msgstr "noreplace"
+
+#: porthole/glade/advemerge.glade
 msgid ""
 "--nospinner\n"
-"Disables the spinner for the session.  The spinner is active when the terminal device is determined to  be  a  TTY.\n"
+"Disables the spinner for the session.  The spinner is active when the "
+"terminal device is determined to  be  a  TTY.\n"
 "This flag disables it regardless."
-msgstr "--nospinner\n"
+msgstr ""
+"--nospinner\n"
+"Wyłącza wskaźnik aktywności w tej sesji. Wskaźnik jest aktywny, gdy terminal "
+"zostanie rozpoznany jako TTY.\n"
+"Ta opcja wyłącza go niezależnie od tego."
 
-#: porthole/glade/advemerge.glade.h:52
-#, fuzzy
+#: porthole/glade/advemerge.glade porthole/glade/config.glade
+msgid "nospinner"
+msgstr "nospinner"
+
+#: porthole/glade/advemerge.glade
+msgid ""
+" --oneshot (-1)\n"
+"Emerge as normal, but do not add the packages to the world file for later "
+"updating."
+msgstr ""
+" --oneshot (-1)\n"
+"Instaluje normalnie, ale nie dodaje pakietów do pliku world do późniejszych "
+"aktualizacji."
+
+#: porthole/glade/advemerge.glade porthole/glade/config.glade
+msgid "oneshot"
+msgstr "oneshot"
+
+#: porthole/glade/advemerge.glade
 msgid ""
 "--onlydeps (-o)\n"
-"Only merge (or pretend to merge) the dependencies of the packages specified, not the packages themselves."
+"Only merge (or pretend to merge) the dependencies of the packages specified, "
+"not the packages themselves."
 msgstr ""
 "--onlydeps (-o)\n"
-"Instaluje (lub symuluje instalacjÄ) zaleÅ¼noÅci wybranych pakietÃ³w"
+"Instaluje (lub udaje instalację) tylko zależności podanych pakietów, a nie "
+"same pakiety."
 
-#: porthole/glade/advemerge.glade.h:54
-#, fuzzy
+#: porthole/glade/advemerge.glade
+msgid "onlydeps"
+msgstr "onlydeps"
+
+#: porthole/glade/advemerge.glade
 msgid ""
 "--pretend (-p)\n"
-"Instead  of  actually  performing  the  merge, simply display what *would* have been installed if --pretend weren't used. Using --pretend is strongly recommended before installing an unfamiliar package.  In the printout:\n"
+"Instead  of  actually  performing  the  merge, simply display what *would* "
+"have been installed if --pretend weren't used. Using --pretend is strongly "
+"recommended before installing an unfamiliar package.  In the printout:\n"
 "\n"
 "N = new (not yet installed)\n"
 "S = new SLOT installation (side-by-side versions)\n"
@@ -241,1901 +595,1890 @@ msgid ""
 "B = blocked by an already installed package"
 msgstr ""
 "--pretend (-p)\n"
-"Symuluje instalacjÄ wskazanych pakietÃ³w.\n"
+"Zamiast instalować, wyświetla tylko to, co *zostałoby* zainstalowane bez --"
+"pretend. Użycie --pretend jest zdecydowanie zalecane przed instalacją "
+"nieznanego pakietu. Na wydruku:\n"
 "\n"
-"N - ??\n"
-"S - ???\n"
-"U - aktualizacja\n"
-"D - ???\n"
-"R - zastÄpienie\n"
-"F - pobranie pliku zablokowane\n"
-"f - ???\n"
-"B - pakiet zablokowany przez inny"
+"N = nowy (jeszcze niezainstalowany)\n"
+"S = instalacja w nowym SLOCIE (wersje obok siebie)\n"
+"U = aktualizacja (do innej wersji)\n"
+"D = powrót do starszej wersji (najlepsza wersja wydaje się niższa)\n"
+"R = zastąpienie (ponowna instalacja tej samej wersji)\n"
+"F = ograniczone pobieranie (trzeba pobrać ręcznie)\n"
+"f = ograniczone pobieranie (już pobrany)\n"
+"B = zablokowany przez już zainstalowany pakiet"
 
-#: porthole/glade/advemerge.glade.h:65
-#, fuzzy
+#: porthole/glade/advemerge.glade porthole/glade/config.glade
+msgid "pretend"
+msgstr "pretend"
+
+#: porthole/glade/advemerge.glade
+msgid "  |__"
+msgstr "  |__"
+
+#: porthole/glade/advemerge.glade
+msgid ""
+"--columns\n"
+"Used alongside --pretend to cause the package name, new version, and old "
+"version to be displayed in an aligned format for easy cut-n-paste."
+msgstr ""
+"--columns\n"
+"Użyte z --pretend wyświetla nazwę pakietu, nową i starą wersję w wyrównanych "
+"kolumnach, które łatwo skopiować."
+
+#: porthole/glade/advemerge.glade
+msgid "columns"
+msgstr "columns"
+
+#: porthole/glade/advemerge.glade
+msgid ""
+" --color < y | n >\n"
+"Enable or disable color output.  This option will override NOCOLOR (see "
+"make.conf(5)) and may also be used to force color output when stdout is not "
+"a tty (by default, color is disabled unless stdout is a tty)."
+msgstr ""
+" --color < y | n >\n"
+"Włącza lub wyłącza kolory. Ta opcja ma pierwszeństwo przed NOCOLOR (zobacz "
+"make.conf(5)) i może też wymusić kolory, gdy standardowe wyjście nie jest "
+"terminalem (domyślnie kolory są wtedy wyłączone)."
+
+#: porthole/glade/advemerge.glade
+msgid "color  "
+msgstr "color  "
+
+#: porthole/glade/advemerge.glade
+msgid "y"
+msgstr "y"
+
+#: porthole/glade/advemerge.glade
+msgid "n"
+msgstr "n"
+
+#: porthole/glade/advemerge.glade
 msgid ""
 "--quiet (-q) \n"
-"Results may vary, but the general outcome is a reduced or condensed output of portage displays."
+"Results may vary, but the general outcome is a reduced or condensed output "
+"of portage displays."
 msgstr ""
 "--quiet (-q) \n"
-"Wyniki mogÄ siÄ zmieniaÄ, lecz ogÃ³lny wynik to skrÃ³cony wynik zwracanyprzez portage"
+"Wyniki mogą być różne, ale ogólnie komunikaty portage są ograniczone lub "
+"skrócone."
 
-#: porthole/glade/advemerge.glade.h:67
-#, fuzzy
-msgid ""
-"--tree (-t) \n"
-"Shows the dependency tree for the given target by indenting dependencies.  This is only really useful  in  combination with --emptytree or --update and --deep."
-msgstr "--tree (-t) \n"
+#: porthole/glade/advemerge.glade
+msgid "quiet"
+msgstr "quiet"
 
-#: porthole/glade/advemerge.glade.h:69
-#, fuzzy
+#: porthole/glade/advemerge.glade
 msgid ""
-"--update (-u)\n"
-"Updates packages to the best version available, which may not always be the highest version number due  to  masking for  testing  and  development.  This will also update direct dependencies which may not be what you want.  Package atoms specified on the command line are greedy, meaning that unspecific atoms may match multiple installed versions of slotted packages."
-msgstr "--update (-u)\n"
-
-#: porthole/glade/advemerge.glade.h:71
-#, fuzzy
-msgid ""
-"--usepkg (-k)\n"
-"Tells  emerge to use binary packages (from $PKGDIR) if they are available, thus possibly avoiding some time-consuming compiles.  This option is useful for CD installs; you can export PKGDIR=/mnt/cdrom/packages and then  use  this option to have emerge \"pull\" binary packages from the CD in order to satisfy dependencies."
+"--with-bdeps < y | n >\n"
+"In  dependency calculations, pull in build time dependencies that are not "
+"strictly required.   This defaults to 'n' for installation actions and 'y' "
+"for the --depclean action.  This setting can be added to "
+"EMERGE_DEFAULT_OPTS  (see make.conf(5)) and later overridden via the command "
+"line."
 msgstr ""
-"--usepkg (-k)\n"
-"KaÅ¼e emerge stosowaÄ pakiety binarne jeÅ¼eli sÄ dostÄpne, co oszczÄdza czas przeznaczony na kompilacjÄ"
+"--with-bdeps < y | n >\n"
+"Przy obliczaniu zależności uwzględnia zależności kompilacji, które nie są "
+"bezwzględnie wymagane. Domyślnie 'n' przy instalacji i 'y' dla --depclean. "
+"To ustawienie można dodać do EMERGE_DEFAULT_OPTS (zobacz make.conf(5)) i "
+"później zmienić w wierszu poleceń."
 
-#: porthole/glade/advemerge.glade.h:73
-#, fuzzy
-msgid ""
-"--usepkgonly (-K)\n"
-" Tells  emerge to only use binary packages (from $PKGDIR).  All the binary packages must be available at the time of\n"
-"dependency calculation or emerge will simply abort.  Portage does not  use  $PORTDIR  when  calculating  dependency\n"
-"information so all masking information is ignored."
-msgstr "--usepkgonly (-K)\n"
+#: porthole/glade/advemerge.glade
+msgid "with-bdeps"
+msgstr "with-bdeps"
 
-#: porthole/glade/advemerge.glade.h:78
-#, fuzzy, no-c-format
+#: porthole/glade/advemerge.glade
 msgid ""
 "--verbose (-v)\n"
-"Tell emerge to run in verbose mode.  Currently this flag causes emerge to print out GNU info errors, if any, and to show the USE flags that will be used for each package when pretending. The following symbols  are  affixed  to  USE flags in order to indicate their status:\n"
+"Tell emerge to run in verbose mode.  Currently this flag causes emerge to "
+"print out GNU info errors, if any, and to show the USE flags that will be "
+"used for each package when pretending. The following symbols  are  affixed  "
+"to  USE flags in order to indicate their status:\n"
 "\n"
 "    - prefix     = not enabled (either disabled or removed)\n"
 "    * suffix     = transition to or from the enabled state\n"
 "    % suffix     = newly added or removed\n"
 "    () circumfix = forced, masked, or removed"
-msgstr "--verbose (-v)\n"
+msgstr ""
+"--verbose (-v)\n"
+"Uruchamia emerge w trybie szczegółowym. Obecnie emerge wypisuje wtedy "
+"ewentualne błędy GNU info, a z --pretend pokazuje flagi USE, które będą "
+"użyte dla każdego pakietu. Następujące znaki oznaczają stan flag USE:\n"
+"\n"
+"    - z przodu   = nie włączona (wyłączona lub usunięta)\n"
+"    * z tyłu     = przejście do lub ze stanu włączonego\n"
+"    % z tyłu     = nowo dodana lub usunięta\n"
+"    () wokół     = wymuszona, zamaskowana lub usunięta"
 
-#: porthole/glade/advemerge.glade.h:85
-#, fuzzy
-msgid ""
-"--with-bdeps < y | n >\n"
-"In  dependency calculations, pull in build time dependencies that are not strictly required.   This defaults to 'n' for installation actions and 'y' for the --depclean action.  This setting can be added to EMERGE_DEFAULT_OPTS  (see make.conf(5)) and later overridden via the command line."
-msgstr "--with-bdeps < y | n >\n"
-
-#: porthole/glade/advemerge.glade.h:87
-msgid "<b>Command Preview</b>"
-msgstr "<b>PodglÄd Polecenia</b>"
-
-#: porthole/glade/advemerge.glade.h:88
-msgid "<b>Emerge Options</b>"
-msgstr "<b>Opcje Emerge</b>"
-
-#: porthole/glade/advemerge.glade.h:89
-msgid "<b>Package Options</b>"
-msgstr "<b>Opcje PakietÃ³w</b>"
-
-#: porthole/glade/advemerge.glade.h:90
-msgid "Add the selected keyword to your package.keywords file. Changes will affect THIS VERSION only."
-msgstr "Dodaj zaznaczony keyword do twojego pliku package.keywords. Zmiany bÄdÄ dotyczyÄ tylko tej wersji."
-
-#: porthole/glade/advemerge.glade.h:91
-msgid "Command Preview Window"
-msgstr "Okno PodglÄdu Polecenia"
-
-#: porthole/glade/advemerge.glade.h:92
-msgid "Commit Use Flag modifications to your make.conf file. Changes will affect ALL PACKAGES on your system."
-msgstr "WprowadÅº zmiany flag USE do make.conf. Zmiany dotyczyÄ bÄdÄ wszystkich pakietÃ³w."
-
-#: porthole/glade/advemerge.glade.h:93
-msgid "Commit Use Flag modifications to your package.use file. Changes will affect THIS PACKAGE only."
-msgstr "WprowadÅº zmiany flag USE do pliku package.use. Zmiany dotyczyÄ bÄdÄ tylko tego pakiety"
-
-#: porthole/glade/advemerge.glade.h:94
-msgid "Keyword to accept"
-msgstr "Akceptowane keywords"
-
-#: porthole/glade/advemerge.glade.h:95
-msgid "Update make.conf"
-msgstr "Aktualizuj make.conf"
-
-#: porthole/glade/advemerge.glade.h:96
-msgid "Update package.keywords"
-msgstr "Aktualizuj package.keywords"
-
-#: porthole/glade/advemerge.glade.h:97
-msgid "Update package.use"
-msgstr "Aktualizuj package.use"
-
-#: porthole/glade/advemerge.glade.h:98
-msgid "Use Flags"
-msgstr "Flagi USE"
-
-#: porthole/glade/advemerge.glade.h:99
-msgid "alphabetical"
-msgstr "alphabetical"
-
-#: porthole/glade/advemerge.glade.h:100
-msgid "ask"
-msgstr "ask"
-
-#: porthole/glade/advemerge.glade.h:101
-msgid "buildpkg"
-msgstr "buildpkg"
-
-#: porthole/glade/advemerge.glade.h:102
-msgid "buildpkgonly"
-msgstr "buildpkgonly"
-
-#: porthole/glade/advemerge.glade.h:103
-msgid "color  "
-msgstr "color  "
-
-#: porthole/glade/advemerge.glade.h:104
-msgid "columns"
-msgstr "columns"
-
-#: porthole/glade/advemerge.glade.h:105
-msgid "debug"
-msgstr "debug"
-
-#: porthole/glade/advemerge.glade.h:106
-msgid "deep"
-msgstr "deep"
-
-#: porthole/glade/advemerge.glade.h:107
-msgid "emptytree"
-msgstr "emptytree"
-
-#: porthole/glade/advemerge.glade.h:108
-msgid "fetch-all-uri"
-msgstr "fetch-all-uri"
-
-#: porthole/glade/advemerge.glade.h:109
-msgid "fetchonly"
-msgstr "fetchonly"
-
-#: porthole/glade/advemerge.glade.h:110
-msgid "getbinpkg"
-msgstr "getbinpkg"
-
-#: porthole/glade/advemerge.glade.h:111
-msgid "getbinpkgonly"
-msgstr "getbinpkgonly"
-
-#: porthole/glade/advemerge.glade.h:112
-msgid "ignore-default-opts"
-msgstr "ignore-default-opts"
-
-#: porthole/glade/advemerge.glade.h:113
-msgid "n"
-msgstr "n"
-
-#: porthole/glade/advemerge.glade.h:114
-msgid "newuse"
-msgstr "newuse"
-
-#: porthole/glade/advemerge.glade.h:115
-msgid "noconfmem"
-msgstr "noconfmem"
-
-#: porthole/glade/advemerge.glade.h:116
-msgid "nodeps"
-msgstr "nodeps"
-
-#: porthole/glade/advemerge.glade.h:117
-#: porthole/glade/config.glade.h:102
-msgid "noreplace"
-msgstr "noreplace"
-
-#: porthole/glade/advemerge.glade.h:118
-#: porthole/glade/config.glade.h:103
-msgid "nospinner"
-msgstr "nospinner"
-
-#: porthole/glade/advemerge.glade.h:119
-#: porthole/glade/config.glade.h:104
-msgid "oneshot"
-msgstr "oneshot"
-
-#: porthole/glade/advemerge.glade.h:120
-msgid "onlydeps"
-msgstr "onlydeps"
-
-#: porthole/glade/advemerge.glade.h:121
-#: porthole/glade/config.glade.h:105
-msgid "pretend"
-msgstr "pretend"
-
-#: porthole/glade/advemerge.glade.h:122
-msgid "quiet"
-msgstr "quiet"
-
-#: porthole/glade/advemerge.glade.h:123
-msgid "tree"
-msgstr "zielony"
-
-#: porthole/glade/advemerge.glade.h:124
-#: porthole/glade/config.glade.h:116
-msgid "update"
-msgstr "update"
-
-#: porthole/glade/advemerge.glade.h:125
-msgid "usepkg"
-msgstr "usepkg"
-
-#: porthole/glade/advemerge.glade.h:126
-msgid "usepkgonly"
-msgstr "usepkgonly"
-
-#: porthole/glade/advemerge.glade.h:127
-#: porthole/glade/config.glade.h:117
+#: porthole/glade/advemerge.glade porthole/glade/config.glade
 msgid "verbose"
 msgstr "verbose"
 
-#: porthole/glade/advemerge.glade.h:128
+#: porthole/glade/advemerge.glade
+msgid ""
+"--usepkgonly (-K)\n"
+" Tells  emerge to only use binary packages (from $PKGDIR).  All the binary "
+"packages must be available at the time of\n"
+"dependency calculation or emerge will simply abort.  Portage does not  use  "
+"$PORTDIR  when  calculating  dependency\n"
+"information so all masking information is ignored."
+msgstr ""
+"--usepkgonly (-K)\n"
+" Używa tylko pakietów binarnych (z $PKGDIR). Wszystkie pakiety binarne muszą "
+"być dostępne podczas\n"
+"obliczania zależności, inaczej emerge przerwie działanie. Portage nie używa "
+"$PORTDIR do obliczania\n"
+"zależności, więc wszystkie informacje o maskowaniu są pomijane."
+
+#: porthole/glade/advemerge.glade
+msgid "usepkgonly"
+msgstr "usepkgonly"
+
+#: porthole/glade/advemerge.glade
+msgid ""
+"--usepkg (-k)\n"
+"Tells  emerge to use binary packages (from $PKGDIR) if they are available, "
+"thus possibly avoiding some time-consuming compiles.  This option is useful "
+"for CD installs; you can export PKGDIR=/mnt/cdrom/packages and then  use  "
+"this option to have emerge \"pull\" binary packages from the CD in order to "
+"satisfy dependencies."
+msgstr ""
+"--usepkg (-k)\n"
+"Używa pakietów binarnych (z $PKGDIR), jeśli są dostępne, co pozwala uniknąć "
+"długich kompilacji. Przydaje się przy instalacji z CD: można wykonać export "
+"PKGDIR=/mnt/cdrom/packages i użyć tej opcji, aby emerge brał pakiety binarne "
+"z płyty CD w celu spełnienia zależności."
+
+#: porthole/glade/advemerge.glade
+msgid "usepkg"
+msgstr "usepkg"
+
+#: porthole/glade/advemerge.glade
+msgid ""
+"--update (-u)\n"
+"Updates packages to the best version available, which may not always be the "
+"highest version number due  to  masking for  testing  and  development.  "
+"This will also update direct dependencies which may not be what you want.  "
+"Package atoms specified on the command line are greedy, meaning that "
+"unspecific atoms may match multiple installed versions of slotted packages."
+msgstr ""
+"--update (-u)\n"
+"Aktualizuje pakiety do najlepszej dostępnej wersji, która z powodu "
+"maskowania na potrzeby testów i rozwoju nie zawsze ma najwyższy numer. "
+"Aktualizuje też bezpośrednie zależności, co może być niepożądane. Atomy "
+"podane w wierszu poleceń są zachłanne: nieprecyzyjne atomy mogą pasować do "
+"kilku zainstalowanych wersji pakietów ze slotami."
+
+#: porthole/glade/advemerge.glade porthole/glade/config.glade
+msgid "update"
+msgstr "update"
+
+#: porthole/glade/advemerge.glade
+msgid ""
+"--tree (-t) \n"
+"Shows the dependency tree for the given target by indenting dependencies.  "
+"This is only really useful  in  combination with --emptytree or --update and "
+"--deep."
+msgstr ""
+"--tree (-t) \n"
+"Pokazuje drzewo zależności, stosując wcięcia. Jest to naprawdę przydatne "
+"tylko razem z --emptytree albo z --update i --deep."
+
+#: porthole/glade/advemerge.glade
+msgid "tree"
+msgstr "tree"
+
+#: porthole/glade/advemerge.glade
+msgid "<b>Emerge Options</b>"
+msgstr "<b>Opcje Emerge</b>"
+
+#: porthole/glade/advemerge.glade
 msgid "version"
 msgstr "version"
 
-#: porthole/glade/advemerge.glade.h:129
-msgid "with-bdeps"
-msgstr "with-bdeps"
+#: porthole/glade/advemerge.glade
+msgid "Use Flags"
+msgstr "Flagi USE"
 
-#: porthole/glade/advemerge.glade.h:130
-msgid "y"
-msgstr "y"
+#: porthole/glade/advemerge.glade
+msgid "Keyword to accept"
+msgstr "Akceptowane keywords"
 
-#: porthole/glade/config.glade.h:1
+#: porthole/glade/advemerge.glade
+msgid ""
+"Commit Use Flag modifications to your make.conf file. Changes will affect "
+"ALL PACKAGES on your system."
+msgstr ""
+"Wprowadź zmiany flag USE do make.conf. Zmiany dotyczyć będą wszystkich "
+"pakietów."
+
+#: porthole/glade/advemerge.glade
+msgid "Update make.conf"
+msgstr "Aktualizuj make.conf"
+
+#: porthole/glade/advemerge.glade
+msgid ""
+"Commit Use Flag modifications to your package.use file. Changes will affect "
+"THIS PACKAGE only."
+msgstr ""
+"Wprowadź zmiany flag USE do pliku package.use. Zmiany dotyczyć będą tylko "
+"tego pakiety"
+
+#: porthole/glade/advemerge.glade
+msgid "Update package.use"
+msgstr "Aktualizuj package.use"
+
+#: porthole/glade/advemerge.glade
+msgid ""
+"Add the selected keyword to your package.keywords file. Changes will affect "
+"THIS VERSION only."
+msgstr ""
+"Dodaj zaznaczony keyword do twojego pliku package.keywords. Zmiany będą "
+"dotyczyć tylko tej wersji."
+
+#: porthole/glade/advemerge.glade
+msgid "Update package.keywords"
+msgstr "Aktualizuj package.keywords"
+
+#: porthole/glade/advemerge.glade
+msgid "<b>Package Options</b>"
+msgstr "<b>Opcje Pakietów</b>"
+
+#: porthole/glade/advemerge.glade
+msgid "Command Preview Window"
+msgstr "Okno Podglądu Polecenia"
+
+#: porthole/glade/advemerge.glade
+msgid "<b>Command Preview</b>"
+msgstr "<b>Podgląd Polecenia</b>"
+
+#: porthole/glade/config.glade
+msgid "Porthole Configuration"
+msgstr "Konfiguracja Porthole"
+
+#: porthole/glade/config.glade
+msgid "Sync method "
+msgstr "Typ synchronizacji drzewa pakietów"
+
+#: porthole/glade/config.glade
+msgid "Enter the command for a GUI su client eg. 'gksu' or 'gnomesu'"
+msgstr "Podaj komendę GUI dla su (np. 'gksu', 'kdesu', 'gnomesu')"
+
+#: porthole/glade/config.glade
+msgid "Use Default"
+msgstr "Użyj domyślnej"
+
+#: porthole/glade/config.glade
+msgid "Use Custom Browser"
+msgstr "Użyj innej przeglądarki"
+
+#: porthole/glade/config.glade
 msgid " Editor : "
 msgstr "Edytor : "
 
-#: porthole/glade/config.glade.h:2
-msgid "<b>Advanced Emerge dialog options</b>"
-msgstr "<b>Zaawansowane opcje Emerge</b>"
-
-#: porthole/glade/config.glade.h:3
-msgid "<b>Arch List</b> for display's &amp; options"
-msgstr "<b>Lista architektÃ³r</b> ??? for display's &amp; options"
-
-#: porthole/glade/config.glade.h:4
-msgid "<b>Emerge options</b>"
-msgstr "<b>Opcje emerge</b>"
-
-#: porthole/glade/config.glade.h:5
-msgid "<b>Run Custom Command options</b>"
-msgstr "<b>Opcje niestandardowych poleceÅ</b>"
-
-#: porthole/glade/config.glade.h:6
-msgid "<b>Web Browser Options</b>"
-msgstr "<b>Opcje przeglÄdarki</b>"
-
-#: porthole/glade/config.glade.h:7
-msgid "Add New"
-msgstr "Dodaj nowy"
-
-#: porthole/glade/config.glade.h:8
-msgid "Add a new filter expression to the Selected Group"
-msgstr "Dodaj nowy filtr dla zaznaczonej grupy"
-
-#: porthole/glade/config.glade.h:9
-msgid "Arch-list/Version table"
-msgstr "Arch-list/Version table"
-
-#: porthole/glade/config.glade.h:10
-msgid "Available Versions"
-msgstr "DostÄpne wersje"
-
-#: porthole/glade/config.glade.h:11
-msgid "Background"
-msgstr "TÅo"
-
-#: porthole/glade/config.glade.h:12
-msgid "Background Colour"
-msgstr "Kolor tÅa"
-
-#: porthole/glade/config.glade.h:13
-msgid "Black"
-msgstr "Czarny"
-
-#: porthole/glade/config.glade.h:14
-msgid "Blue"
-msgstr "Niebieski"
-
-#: porthole/glade/config.glade.h:15
+#: porthole/glade/config.glade
 msgid "Browser : "
-msgstr "PrzeglÄdarka"
+msgstr "Przeglądarka"
 
-#: porthole/glade/config.glade.h:16
-msgid "Category View"
-msgstr "Widok Kategorii"
+#: porthole/glade/config.glade
+msgid "<b>Web Browser Options</b>"
+msgstr "<b>Opcje przeglądarki</b>"
 
-#: porthole/glade/config.glade.h:17
-msgid "Caution"
-msgstr "Uwaga"
+#: porthole/glade/config.glade
+msgid "<b>Arch List</b> for display's &amp; options"
+msgstr "<b>Lista architektór</b> ??? for display's &amp; options"
 
-#: porthole/glade/config.glade.h:18
-msgid "Check off all items you would like displayed"
-msgstr "Odznacz opcje, ktÃ³re majÄ byÄ wyÅwietlane"
+#: porthole/glade/config.glade
+msgid "Enable arch-list"
+msgstr "Włącz listę architektór"
 
-#: porthole/glade/config.glade.h:19
-#: porthole/terminal/term_queue.py:195
-msgid "Command"
-msgstr "Polecenie"
-
-#: porthole/glade/config.glade.h:20
+#: porthole/glade/config.glade
 msgid "Current CPU architecture : "
 msgstr "Architektura procesora"
 
-#: porthole/glade/config.glade.h:21
-msgid "Cyan"
-msgstr "BrÄzowy"
+#: porthole/glade/config.glade
+msgid "profile"
+msgstr "profil"
 
-#: porthole/glade/config.glade.h:22
-msgid "Default"
-msgstr "DomyÅlny"
-
-#: porthole/glade/config.glade.h:23
-msgid "Delete"
-msgstr "Kasuj"
-
-#: porthole/glade/config.glade.h:24
-msgid "Delete the selected filter expression"
-msgstr "Skasuj zaznaczony filtr"
-
-#: porthole/glade/config.glade.h:25
-#: porthole/views/package.py:127
-msgid "Description"
-msgstr "Opis"
-
-#: porthole/glade/config.glade.h:26
-msgid "Downgradable Colour"
-msgstr "Kolor obniÅ¼onych wersji"
-
-#: porthole/glade/config.glade.h:27
-#: porthole/views/package.py:120
-msgid "Download Size"
-msgstr "Do pobrania"
-
-#: porthole/glade/config.glade.h:28
-msgid "Edit"
-msgstr "Edytuj"
-
-#: porthole/glade/config.glade.h:29
-msgid "Edit the selected filter expression"
-msgstr "Edytuj filtrs"
-
-#: porthole/glade/config.glade.h:30
-#: porthole/views/package.py:68
-#: porthole/views/menus.py:47
-#: porthole/views/depends.py:126
-msgid "Emerge"
-msgstr "Emerge"
-
-#: porthole/glade/config.glade.h:31
-msgid "Enable arch-list"
-msgstr "WÅÄcz listÄ architektÃ³r"
-
-#: porthole/glade/config.glade.h:32
-msgid "Enable make.conf modification"
-msgstr "WÅÄcz modyfikacje make.conf"
-
-#: porthole/glade/config.glade.h:33
-msgid "Enter the command for a GUI su client eg. 'gksu' or 'gnomesu'"
-msgstr "Podaj komendÄ GUI dla su (np. 'gksu', 'kdesu', 'gnomesu')"
-
-#: porthole/glade/config.glade.h:34
-msgid "Error"
-msgstr "BÅÄd"
-
-#: porthole/glade/config.glade.h:35
-msgid "Filters"
-msgstr "Filtry"
-
-#: porthole/glade/config.glade.h:36
-msgid "Font & Colors"
-msgstr "Czcionki i Kolory"
-
-#: porthole/glade/config.glade.h:37
-msgid "Font :"
-msgstr "Czcionka :"
-
-#: porthole/glade/config.glade.h:38
-msgid "Foreground"
-msgstr "TÅo paneli"
-
-#: porthole/glade/config.glade.h:39
-msgid "GUI su client :"
-msgstr "NakÅadka GUI na su"
-
-#: porthole/glade/config.glade.h:40
-msgid "Global"
-msgstr "Globalny"
-
-#: porthole/glade/config.glade.h:41
-msgid "Green"
-msgstr "Zielony"
-
-#: porthole/glade/config.glade.h:42
-msgid "Homepage URL"
-msgstr "Strona www"
-
-#: porthole/glade/config.glade.h:43
-msgid "Info"
-msgstr "Informacje"
-
-#: porthole/glade/config.glade.h:44
-#: porthole/plugin.py:204
-#: porthole/views/package.py:106
-#: porthole/views/depends.py:76
-msgid "Installed"
-msgstr "Zainstalowane"
-
-#: porthole/glade/config.glade.h:45
-msgid "Installed list"
-msgstr "Lista zainstalowanych pakietÃ³w"
-
-#: porthole/glade/config.glade.h:46
-#: porthole/views/depends.py:96
-msgid "Keywords"
-msgstr "Keywords"
-
-#: porthole/glade/config.glade.h:47
+#: porthole/glade/config.glade
 msgid "LANG = "
 msgstr "LANG = "
 
-#: porthole/glade/config.glade.h:49
-msgid "Line Number"
-msgstr "Numer wiersza"
+#: porthole/glade/config.glade
+msgid "GUI su client :"
+msgstr "Nakładka GUI na su"
 
-#: porthole/glade/config.glade.h:50
-msgid "Long Descriptions"
-msgstr "DÅugi opis"
+#: porthole/glade/config.glade
+msgid "Global"
+msgstr "Globalny"
 
-#: porthole/glade/config.glade.h:51
-msgid "Magenta"
-msgstr "Magenta"
+#: porthole/glade/config.glade
+msgid "Use Flag set -"
+msgstr "Flaga wyłączona (-)"
 
-#: porthole/glade/config.glade.h:52
-msgid "Main Window"
-msgstr "GÅÃ³wne okno"
+#: porthole/glade/config.glade
+msgid "Use Flag set +"
+msgstr "Flaga włączona (+)"
 
-#: porthole/glade/config.glade.h:53
-msgid "More Colours"
-msgstr "WiÄcej kolorÃ³w"
+#: porthole/glade/config.glade
+msgid "Background Colour"
+msgstr "Kolor tła"
 
-#: porthole/glade/config.glade.h:54
-msgid "Move"
-msgstr "PrzenieÅ"
-
-#: porthole/glade/config.glade.h:55
-msgid "Move the selected filter expression to a different filter group"
-msgstr "PrzenieÅ filtr do innej grupy"
-
-#: porthole/glade/config.glade.h:56
-msgid "Normal"
-msgstr "Normalna"
-
-#: porthole/glade/config.glade.h:57
+#: porthole/glade/config.glade
 msgid "Normal Font Colour"
 msgstr "Normalny kolor czcionki"
 
-#: porthole/glade/config.glade.h:58
-msgid "Note"
-msgstr "Notka"
+#: porthole/glade/config.glade
+msgid "Downgradable Colour"
+msgstr "Kolor obniżonych wersji"
 
-#: porthole/glade/config.glade.h:59
+#: porthole/glade/config.glade
+msgid "Upgradable Colour"
+msgstr "Kolor aktualizowane pakietu"
+
+#: porthole/glade/config.glade
+msgid "Please select the Font colours desired"
+msgstr "Wybierz kolor czcionki"
+
+#: porthole/glade/config.glade
+msgid "Font :"
+msgstr "Czcionka :"
+
+#: porthole/glade/config.glade
+msgid "Font & Colors"
+msgstr "Czcionki i Kolory"
+
+#: porthole/glade/config.glade
+msgid "radiobutton1"
+msgstr "radiobutton1"
+
+#: porthole/glade/config.glade
+msgid "radiobutton2"
+msgstr "radiobutton2"
+
+#: porthole/glade/config.glade
+msgid "radiobutton3"
+msgstr "radiobutton3"
+
+#: porthole/glade/config.glade
+msgid "radiobutton4"
+msgstr "radiobutton4"
+
+#: porthole/glade/config.glade
+msgid "radiobutton5"
+msgstr "radiobutton5"
+
+#: porthole/glade/config.glade
+msgid "radiobutton6"
+msgstr "radiobutton6"
+
+#: porthole/glade/config.glade
+msgid "radiobutton7"
+msgstr "radiobutton7"
+
+#: porthole/glade/config.glade
+msgid "radiobutton8"
+msgstr "radiobutton8"
+
+#: porthole/glade/config.glade
+msgid "radiobutton9"
+msgstr "radiobutton9"
+
+#: porthole/glade/config.glade
+msgid "Category View"
+msgstr "Widok Kategorii"
+
+#: porthole/glade/config.glade
+msgid "checkbutton17"
+msgstr "checkbutton17"
+
+#: porthole/glade/config.glade porthole/mainwindow.py porthole/plugin.py
+#: porthole/views/depends.py porthole/views/package.py
+msgid "Installed"
+msgstr "Zainstalowane"
+
+#: porthole/glade/config.glade porthole/views/depends.py
+#: porthole/views/package.py
+msgid "Recommended"
+msgstr "Zalecane"
+
+#: porthole/glade/config.glade porthole/views/package.py
+msgid "Download Size"
+msgstr "Do pobrania"
+
+#: porthole/glade/config.glade porthole/views/package.py
+#: porthole/views/useflags.py
+msgid "Description"
+msgstr "Opis"
+
+#: porthole/glade/config.glade
+msgid "checkbutton16"
+msgstr "checkbutton16"
+
+#: porthole/glade/config.glade
+msgid "checkbutton21"
+msgstr "checkbutton21"
+
+#: porthole/glade/config.glade
+msgid "checkbutton20"
+msgstr "checkbutton20"
+
+#: porthole/glade/config.glade
+msgid "checkbutton19"
+msgstr "checkbutton19"
+
+#: porthole/glade/config.glade
+msgid "checkbutton18"
+msgstr "checkbutton18"
+
+#: porthole/glade/config.glade
+msgid "Check off all items you would like displayed"
+msgstr "Odznacz opcje, które mają być wyświetlane"
+
+#: porthole/glade/config.glade
 msgid "Package View"
-msgstr "Lista pakietÃ³w"
+msgstr "Lista pakietów"
 
-#: porthole/glade/config.glade.h:60
+#: porthole/glade/config.glade
+msgid "Long Descriptions"
+msgstr "Długi opis"
+
+#: porthole/glade/config.glade
+msgid "Homepage URL"
+msgstr "Strona www"
+
+#: porthole/glade/config.glade
+msgid "Arch-list/Version table"
+msgstr "Arch-list/Version table"
+
+#: porthole/glade/config.glade
+msgid "USE Flags"
+msgstr "Flagi USE"
+
+#: porthole/glade/config.glade
+msgid "Installed list"
+msgstr "Lista zainstalowanych pakietów"
+
+#: porthole/glade/config.glade
+msgid "Available Versions"
+msgstr "Dostępne wersje"
+
+#: porthole/glade/config.glade porthole/views/depends.py
+msgid "Keywords"
+msgstr "Keywords"
+
+#: porthole/glade/config.glade
+msgid "checkbutton9"
+msgstr "checkbutton9"
+
+#: porthole/glade/config.glade
+msgid "checkbutton10"
+msgstr "checkbutton10"
+
+#: porthole/glade/config.glade
+msgid "Summary View"
+msgstr "Widok podsumowania"
+
+#: porthole/glade/config.glade
+msgid "Main Window"
+msgstr "Główne okno"
+
+#: porthole/glade/config.glade
+msgid "fetch"
+msgstr "pobierz"
+
+#: porthole/glade/config.glade
+msgid "checkbutton22"
+msgstr "checkbutton22"
+
+#: porthole/glade/config.glade
+msgid "<b>Emerge options</b>"
+msgstr "<b>Opcje emerge</b>"
+
+#: porthole/glade/config.glade
+msgid ""
+"WARNING! Make sure you back up your make.conf file (usually /etc/make.conf) "
+"before enabling this option!"
+msgstr "UWAGA: zrób kopię zapasową /etc/make.conf zanim włączysz tę opcję"
+
+#: porthole/glade/config.glade
+msgid "Enable make.conf modification"
+msgstr "Włącz modyfikacje make.conf"
+
+#: porthole/glade/config.glade
+msgid "<b>Advanced Emerge dialog options</b>"
+msgstr "<b>Zaawansowane opcje Emerge</b>"
+
+#: porthole/glade/config.glade
+msgid "command 1:"
+msgstr "Polecenie 1:"
+
+#: porthole/glade/config.glade
+msgid "command 2:"
+msgstr "Polecenie 2"
+
+#: porthole/glade/config.glade
+msgid "command 5:"
+msgstr "Polecenie 5"
+
+#: porthole/glade/config.glade
+msgid "command 3:"
+msgstr "Polecenie 3"
+
+#: porthole/glade/config.glade
+msgid "command 4:"
+msgstr "Polecenie 4"
+
+#: porthole/glade/config.glade
 msgid ""
 "Please enter the persistent history commands\n"
 "you wish to be pre-typed"
 msgstr ""
-"WprowadÅº polecenia,\n"
-"ktÃ³re majÄ byÄ trzymane w pamiÄci"
+"Wprowadź polecenia,\n"
+"które mają być trzymane w pamięci"
 
-#: porthole/glade/config.glade.h:62
-msgid "Please select the Font colours desired"
-msgstr "Wybierz kolor czcionki"
+#: porthole/glade/config.glade
+msgid "<b>Run Custom Command options</b>"
+msgstr "<b>Opcje niestandardowych poleceń</b>"
 
-#: porthole/glade/config.glade.h:63
-msgid "Porthole Configuration"
-msgstr "Konfiguracja Porthole"
+#: porthole/glade/config.glade porthole/views/depends.py
+#: porthole/views/package.py
+msgid "Emerge"
+msgstr "Emerge"
 
-#: porthole/glade/config.glade.h:64
-#: porthole/views/package.py:113
-#: porthole/views/depends.py:86
-msgid "Recommended"
-msgstr "Zalecane"
+#: porthole/glade/config.glade
+msgid "Foreground"
+msgstr "Pierwszy plan"
 
-#: porthole/glade/config.glade.h:65
-msgid "Red"
-msgstr "Czerwony"
+#: porthole/glade/config.glade
+msgid "Background"
+msgstr "Tło"
 
-#: porthole/glade/config.glade.h:66
-msgid "Reset the filters to the defaults"
-msgstr "DomyÅlne ustawienia filtrÃ³w"
-
-#: porthole/glade/config.glade.h:67
+#: porthole/glade/config.glade
 msgid "Sample Window"
-msgstr "Okno przykÅadowe"
+msgstr "Okno przykładowe"
 
-#: porthole/glade/config.glade.h:68
-msgid "Save the filters to disk"
-msgstr "Zapisz filtry na dysku"
-
-#: porthole/glade/config.glade.h:69
-msgid "Summary View"
-msgstr "Widok podsumowania"
-
-#: porthole/glade/config.glade.h:70
-msgid "Sync method "
-msgstr "Typ synchronizacji drzewa pakietÃ³w"
-
-#: porthole/glade/config.glade.h:71
+#: porthole/glade/config.glade
 msgid "Tag"
 msgstr "Tag"
 
-#: porthole/glade/config.glade.h:72
-msgid "Terminal"
-msgstr "Terminal"
+#: porthole/glade/config.glade
+msgid "Normal"
+msgstr "Normalna"
 
-#: porthole/glade/config.glade.h:73
-msgid "Text Font & Colours"
-msgstr "Ustawienia czcionki"
+#: porthole/glade/config.glade porthole/terminal/term_queue.py
+msgid "Command"
+msgstr "Polecenie"
 
-#: porthole/glade/config.glade.h:74
-msgid "These colours are used by Porthole for highlighting"
-msgstr "Te kolory stosowane sÄ przez Porthole do podÅwietlania"
+#: porthole/glade/config.glade
+msgid "Error"
+msgstr "Błąd"
 
-#: porthole/glade/config.glade.h:75
-msgid "These colours are used by emerge for coloured output"
-msgstr "Te kolory stosowane sÄ przez emerge do kolorowania tekstu"
+#: porthole/glade/config.glade
+msgid "Info"
+msgstr "Informacje"
 
-#: porthole/glade/config.glade.h:76
-msgid "USE Flags"
-msgstr "Flagi USE"
+#: porthole/glade/config.glade
+msgid "Caution"
+msgstr "Uwaga"
 
-#: porthole/glade/config.glade.h:77
-msgid "Upgradable Colour"
-msgstr "Kolor aktualizowane pakietu"
-
-#: porthole/glade/config.glade.h:78
-msgid "Use Custom Browser"
-msgstr "UÅ¼yj innej przeglÄdarki"
-
-#: porthole/glade/config.glade.h:79
-msgid "Use Default"
-msgstr "UÅ¼yj domyÅlnej"
-
-#: porthole/glade/config.glade.h:80
-msgid "Use Flag set +"
-msgstr "Flaga wÅÄczona (+)"
-
-#: porthole/glade/config.glade.h:81
-msgid "Use Flag set -"
-msgstr "Flaga wyÅÄczona (-)"
-
-#: porthole/glade/config.glade.h:82
-msgid "WARNING! Make sure you back up your make.conf file (usually /etc/make.conf) before enabling this option!"
-msgstr "UWAGA: zrÃ³b kopiÄ zapasowÄ /etc/make.conf zanim wÅÄczysz tÄ opcjÄ"
-
-#: porthole/glade/config.glade.h:83
+#: porthole/glade/config.glade
 msgid "Warning"
 msgstr "Uwaga"
 
-#: porthole/glade/config.glade.h:84
-msgid "White"
-msgstr "BiaÅy"
+#: porthole/glade/config.glade
+msgid "Note"
+msgstr "Notka"
 
-#: porthole/glade/config.glade.h:85
+#: porthole/glade/config.glade
+msgid "Line Number"
+msgstr "Numer wiersza"
+
+#: porthole/glade/config.glade
+msgid "These colours are used by Porthole for highlighting"
+msgstr "Te kolory stosowane są przez Porthole do podświetlania"
+
+#: porthole/glade/config.glade
+msgid "Text Font & Colours"
+msgstr "Ustawienia czcionki"
+
+#: porthole/glade/config.glade
+msgid "Black"
+msgstr "Czarny"
+
+#: porthole/glade/config.glade
+msgid "Red"
+msgstr "Czerwony"
+
+#: porthole/glade/config.glade
+msgid "Green"
+msgstr "Zielony"
+
+#: porthole/glade/config.glade
 msgid "Yellow"
-msgstr "ÃÂ»Ã³Åty"
+msgstr "Żółty"
 
-#: porthole/glade/config.glade.h:86
-#, fuzzy
-msgid "check_button"
-msgstr "checkbutton9"
+#: porthole/glade/config.glade
+msgid "Blue"
+msgstr "Niebieski"
 
-#: porthole/glade/config.glade.h:87
-msgid "checkbutton10"
-msgstr "checkbutton10"
+#: porthole/glade/config.glade
+msgid "Magenta"
+msgstr "Magenta"
 
-#: porthole/glade/config.glade.h:88
-msgid "checkbutton16"
-msgstr "checkbutton16"
+#: porthole/glade/config.glade
+msgid "Cyan"
+msgstr "Cyjan"
 
-#: porthole/glade/config.glade.h:89
-msgid "checkbutton17"
-msgstr "checkbutton17"
+#: porthole/glade/config.glade
+msgid "White"
+msgstr "Biały"
 
-#: porthole/glade/config.glade.h:90
-msgid "checkbutton18"
-msgstr "checkbutton18"
+#: porthole/glade/config.glade
+msgid "These colours are used by emerge for coloured output"
+msgstr "Te kolory stosowane są przez emerge do kolorowania tekstu"
 
-#: porthole/glade/config.glade.h:91
-msgid "checkbutton19"
-msgstr "checkbutton19"
+#: porthole/glade/config.glade
+msgid "More Colours"
+msgstr "Więcej kolorów"
 
-#: porthole/glade/config.glade.h:92
-msgid "checkbutton20"
-msgstr "checkbutton20"
+#: porthole/glade/config.glade
+msgid "Add New"
+msgstr "Dodaj nowy"
 
-#: porthole/glade/config.glade.h:93
-msgid "checkbutton21"
-msgstr "checkbutton21"
+#: porthole/glade/config.glade
+msgid "Add a new filter expression to the Selected Group"
+msgstr "Dodaj nowy filtr dla zaznaczonej grupy"
 
-#: porthole/glade/config.glade.h:94
-msgid "checkbutton22"
-msgstr "checkbutton22"
+#: porthole/glade/config.glade
+msgid "Edit"
+msgstr "Edytuj"
 
-#: porthole/glade/config.glade.h:95
-msgid "checkbutton9"
-msgstr "checkbutton9"
+#: porthole/glade/config.glade
+msgid "Edit the selected filter expression"
+msgstr "Edytuj filtrs"
 
-#: porthole/glade/config.glade.h:96
-msgid "command 1:"
-msgstr "Polecenie 1:"
+#: porthole/glade/config.glade
+msgid "Delete"
+msgstr "Kasuj"
 
-#: porthole/glade/config.glade.h:97
-msgid "command 2:"
-msgstr "Polecenie 2"
+#: porthole/glade/config.glade
+msgid "Delete the selected filter expression"
+msgstr "Skasuj zaznaczony filtr"
 
-#: porthole/glade/config.glade.h:98
-msgid "command 3:"
-msgstr "Polecenie 3"
+#: porthole/glade/config.glade
+msgid "Move"
+msgstr "Przenieś"
 
-#: porthole/glade/config.glade.h:99
-msgid "command 4:"
-msgstr "Polecenie 4"
+#: porthole/glade/config.glade
+msgid "Move the selected filter expression to a different filter group"
+msgstr "Przenieś filtr do innej grupy"
 
-#: porthole/glade/config.glade.h:100
-msgid "command 5:"
-msgstr "Polecenie 5"
+#: porthole/glade/config.glade
+msgid "Default"
+msgstr "Domyślny"
 
-#: porthole/glade/config.glade.h:101
-msgid "fetch"
-msgstr "pobierz"
+#: porthole/glade/config.glade
+msgid "Reset the filters to the defaults"
+msgstr "Domyślne ustawienia filtrów"
 
-#: porthole/glade/config.glade.h:106
-msgid "profile"
-msgstr "profil"
+#: porthole/glade/config.glade
+msgid "Save the filters to disk"
+msgstr "Zapisz filtry na dysku"
 
-#: porthole/glade/config.glade.h:107
-msgid "radiobutton1"
-msgstr "radiobutton1"
+#: porthole/glade/config.glade
+msgid "Filters"
+msgstr "Filtry"
 
-#: porthole/glade/config.glade.h:108
-msgid "radiobutton2"
-msgstr "radiobutton2"
+#: porthole/glade/config.glade
+msgid "Terminal"
+msgstr "Terminal"
 
-#: porthole/glade/config.glade.h:109
-msgid "radiobutton3"
-msgstr "radiobutton3"
-
-#: porthole/glade/config.glade.h:110
-msgid "radiobutton4"
-msgstr "radiobutton4"
-
-#: porthole/glade/config.glade.h:111
-msgid "radiobutton5"
-msgstr "radiobutton5"
-
-#: porthole/glade/config.glade.h:112
-msgid "radiobutton6"
-msgstr "radiobutton6"
-
-#: porthole/glade/config.glade.h:113
-msgid "radiobutton7"
-msgstr "radiobutton7"
-
-#: porthole/glade/config.glade.h:114
-msgid "radiobutton8"
-msgstr "radiobutton8"
-
-#: porthole/glade/config.glade.h:115
-msgid "radiobutton9"
-msgstr "radiobutton9"
-
-#: porthole/glade/porthole.glade.h:1
-msgid "<b>Plugin Description</b>"
-msgstr "<b>Opis wtyczki</b>"
-
-#: porthole/glade/porthole.glade.h:2
-msgid "<b>Plugin List</b>"
-msgstr "<b>Lista wtyczek</b>"
-
-#: porthole/glade/porthole.glade.h:3
-msgid "<b>Plugin Options</b>"
-msgstr "<b>Opcja wtyczek</b>"
-
-#: porthole/glade/porthole.glade.h:4
-msgid "A_dv Emerge"
-msgstr "Zaawansowane opcje"
-
-#: porthole/glade/porthole.glade.h:5
-msgid "Advanced Emerge Package"
-msgstr "Zaawansowane opcje instalacji"
-
-#: porthole/glade/porthole.glade.h:6
-msgid "Cautions "
-msgstr "Uwaga"
-
-#: porthole/glade/porthole.glade.h:7
-msgid "Changelog"
-msgstr "Changelog"
-
-#: porthole/glade/porthole.glade.h:8
-msgid "Clears the entire queue"
-msgstr ""
-
-#: porthole/glade/porthole.glade.h:9
-#: porthole/readers/upgradeables.py:38
-#: porthole/readers/upgradeables.py:56
-#: porthole/readers/upgradeables.py:57
-#: porthole/readers/upgradeables.py:135
-#: porthole/views/depends.py:58
-#: porthole/views/depends.py:166
-msgid "Dependencies"
-msgstr "ZaleÅ¼noÅci"
-
-#: porthole/glade/porthole.glade.h:10
-msgid "E_merge"
-msgstr "Emerge"
-
-#: porthole/glade/porthole.glade.h:11
-msgid "Ebuild"
-msgstr "Ebuild"
-
-#: porthole/glade/porthole.glade.h:12
-msgid "Emerge Package"
-msgstr "Instaluj Pakiet"
-
-#: porthole/glade/porthole.glade.h:13
-msgid "Emerge Queue"
-msgstr "Kolejka instalacji"
-
-#: porthole/glade/porthole.glade.h:14
-msgid "In order to access all the features of Porthole, please run it with root privileges."
-msgstr "By mieÄ dostÄp do wszystkich opcji uruchom program z prawami roota "
-
-#: porthole/glade/porthole.glade.h:15
-msgid "Information "
-msgstr "Informacje "
-
-#: porthole/glade/porthole.glade.h:16
-msgid "Installed files"
-msgstr "Zainstalowane pliki"
-
-#: porthole/glade/porthole.glade.h:17
-#, fuzzy
-msgid "Move _Bottom"
-msgstr "W dÃ³Å"
-
-#: porthole/glade/porthole.glade.h:18
-msgid "Move _Down"
-msgstr "W dÃ³Å"
-
-#: porthole/glade/porthole.glade.h:19
-#, fuzzy
-msgid "Move _Top"
-msgstr "W gÃ³rÄ"
-
-#: porthole/glade/porthole.glade.h:20
-msgid "Move _Up"
-msgstr "W gÃ³rÄ"
-
-#: porthole/glade/porthole.glade.h:21
-#, fuzzy
-msgid "Moves the selected process to start next"
-msgstr "PrzenieÅ filtr do innej grupy"
-
-#: porthole/glade/porthole.glade.h:22
-#, fuzzy
-msgid "Moves the selected process to the end of the queue"
-msgstr "PrzenieÅ filtr do innej grupy"
-
-#: porthole/glade/porthole.glade.h:23
-msgid "Not Root"
-msgstr "NIE ROOT"
-
-#: porthole/glade/porthole.glade.h:24
-msgid "Not yet implemented in this window.                   Set the terminal queue status, ie. Start, Pause or Timer"
-msgstr ""
-
-#: porthole/glade/porthole.glade.h:25
-msgid "Not yet implemented.                                     Set run times for commands in the queue"
-msgstr ""
-
-#: porthole/glade/porthole.glade.h:26
-msgid "Not yet set..."
-msgstr ""
-
-#: porthole/glade/porthole.glade.h:27
-msgid "Only _Fetch"
-msgstr "Tylko pobierz"
-
-#: porthole/glade/porthole.glade.h:28
-#, fuzzy
-msgid "Pause any commands in the queue"
-msgstr "Podaj polecenie do wykonania"
-
-#: porthole/glade/porthole.glade.h:29
-msgid "Please Enter Command to Execute"
-msgstr "Podaj polecenie do wykonania"
-
-#: porthole/glade/porthole.glade.h:30
-msgid "Plugin Settings"
-msgstr "Ustawienia wtyczki"
-
-#: porthole/glade/porthole.glade.h:31
-msgid "Plugin _Settings"
-msgstr "Ustawienia wtyczki"
-
-#: porthole/glade/porthole.glade.h:32
+#: porthole/glade/porthole.glade
 msgid "Porthole"
 msgstr "Porthole"
 
-#: porthole/glade/porthole.glade.h:33
-msgid "Porthole Terminal"
-msgstr "Terminal Porthole"
-
-#: porthole/glade/porthole.glade.h:34
-#: porthole/terminal/constants.py:48
-msgid "Process"
-msgstr "Proces"
-
-#: porthole/glade/porthole.glade.h:35
-#, fuzzy
-msgid "Queue"
-msgstr "Kolejka"
-
-#: porthole/glade/porthole.glade.h:36
-msgid "RUN :"
-msgstr "Uruchom: "
-
-#: porthole/glade/porthole.glade.h:37
-msgid "Re-Initialize _Portage"
-msgstr "Zrestartuj Portage"
-
-#: porthole/glade/porthole.glade.h:38
-#, fuzzy
-msgid "Re_sume"
-msgstr "WznÃ³w"
-
-#: porthole/glade/porthole.glade.h:39
-msgid "Refresh the Current View"
-msgstr "OdÅwierz listÄ"
-
-#: porthole/glade/porthole.glade.h:40
-msgid "Removes selected queue item(s)"
-msgstr ""
-
-#: porthole/glade/porthole.glade.h:41
-msgid "Resume the queue processes remaining"
-msgstr ""
-
-#: porthole/glade/porthole.glade.h:42
-#, fuzzy
-msgid "Run commands in the queue"
-msgstr "wpis wiersza poleceÅ"
-
-#: porthole/glade/porthole.glade.h:43
-msgid "S_ync"
-msgstr "Sync"
-
-#: porthole/glade/porthole.glade.h:44
-msgid "Save Log _As"
-msgstr "Zapisz log jako"
-
-#: porthole/glade/porthole.glade.h:45
-msgid "Save _Log"
-msgstr "Zapisz log"
-
-#: porthole/glade/porthole.glade.h:46
-msgid "Search _Descriptions"
-msgstr "Opis wyszukiwania"
-
-#: porthole/glade/porthole.glade.h:47
-#, fuzzy
-msgid "Skip _Queue Item"
-msgstr "OpuÅÄ zakolejkowane wpisy"
-
-#: porthole/glade/porthole.glade.h:48
-#: porthole/terminal/constants.py:48
-msgid "Summary"
-msgstr "Podsumowanie"
-
-#: porthole/glade/porthole.glade.h:49
-msgid "Temporarily stop any remaining processes from starting"
-msgstr ""
-
-#: porthole/glade/porthole.glade.h:50
-#, fuzzy
-msgid "Ti_mer"
-msgstr "Emerge"
-
-#: porthole/glade/porthole.glade.h:51
-msgid "U_nmerge"
-msgstr "Odinstaluj"
-
-#: porthole/glade/porthole.glade.h:52
-msgid "Unmerge Package"
-msgstr "Odinstaluj Pakiet"
-
-#: porthole/glade/porthole.glade.h:53
-msgid "Upgrade packages to newest versions"
-msgstr "Aktualizuj pakiety do najnowszych wersji"
-
-#: porthole/glade/porthole.glade.h:54
-msgid "Warnings! "
-msgstr "Uwaga! "
-
-#: porthole/glade/porthole.glade.h:55
+#: porthole/glade/porthole.glade
 msgid "_Actions"
 msgstr "Akcje"
 
-#: porthole/glade/porthole.glade.h:56
-msgid "_Close Window"
-msgstr "Zamknij Okno"
+#: porthole/glade/porthole.glade
+msgid "Re-Initialize _Portage"
+msgstr "Zrestartuj Portage"
 
-#: porthole/glade/porthole.glade.h:57
-msgid "_Edit"
-msgstr "Edytuj"
-
-#: porthole/glade/porthole.glade.h:58
-msgid "_Help"
-msgstr "Pomoc"
-
-#: porthole/glade/porthole.glade.h:59
-#, fuzzy
-msgid "_Kill"
-msgstr "Zabij"
-
-#: porthole/glade/porthole.glade.h:60
-msgid "_Kill Process"
-msgstr "Zabij Proces"
-
-#: porthole/glade/porthole.glade.h:61
-#, fuzzy
-msgid "_Noreplace"
-msgstr "noreplace"
-
-#: porthole/glade/porthole.glade.h:62
-msgid "_Normal"
-msgstr "Normalny"
-
-#: porthole/glade/porthole.glade.h:63
-#, fuzzy
-msgid "_Oneshot"
-msgstr "oneshot"
-
-#: porthole/glade/porthole.glade.h:64
-msgid "_Open Log"
-msgstr "OtwÃ³rz log"
-
-#: porthole/glade/porthole.glade.h:65
-msgid "_Pretend"
-msgstr "Symuluj"
-
-#: porthole/glade/porthole.glade.h:66
-msgid "_Process"
-msgstr "Proces"
-
-#: porthole/glade/porthole.glade.h:67
-msgid "_Queue"
-msgstr "Kolejka"
-
-#: porthole/glade/porthole.glade.h:68
-msgid "_Resume"
-msgstr "WznÃ³w"
-
-#: porthole/glade/porthole.glade.h:69
+#: porthole/glade/porthole.glade
 msgid "_Settings"
 msgstr "Ustawienia"
 
-#: porthole/glade/porthole.glade.h:70
-msgid "_Skip First Package"
-msgstr "OpÃ³Åc pierwszy pakiet"
+#: porthole/glade/porthole.glade
+msgid "_Pretend"
+msgstr "Symuluj"
 
-#: porthole/glade/porthole.glade.h:71
-#, fuzzy
+#: porthole/glade/porthole.glade
 msgid "_Update"
-msgstr "update"
+msgstr "_Aktualizuj"
 
-#: porthole/glade/porthole.glade.h:72
+#: porthole/glade/porthole.glade
+msgid "Only _Fetch"
+msgstr "Tylko pobierz"
+
+#: porthole/glade/porthole.glade
+msgid "_Verbose"
+msgstr "Szczegóły"
+
+#: porthole/glade/porthole.glade
+msgid "_Noreplace"
+msgstr "_Nie zastępuj"
+
+#: porthole/glade/porthole.glade
+msgid "_Oneshot"
+msgstr "_Jednorazowo"
+
+#: porthole/glade/porthole.glade
+msgid "Search _Descriptions"
+msgstr "Opis wyszukiwania"
+
+#: porthole/glade/porthole.glade
+msgid "Plugin _Settings"
+msgstr "Ustawienia wtyczki"
+
+#: porthole/glade/porthole.glade
+msgid "_Help"
+msgstr "Pomoc"
+
+#: porthole/glade/porthole.glade
+msgid "Emerge Package"
+msgstr "Instaluj Pakiet"
+
+#: porthole/glade/porthole.glade
+msgid "E_merge"
+msgstr "Emerge"
+
+#: porthole/glade/porthole.glade
+msgid "Advanced Emerge Package"
+msgstr "Zaawansowane opcje instalacji"
+
+#: porthole/glade/porthole.glade
+msgid "A_dv Emerge"
+msgstr "Zaawansowane opcje"
+
+#: porthole/glade/porthole.glade
+msgid "Unmerge Package"
+msgstr "Odinstaluj Pakiet"
+
+#: porthole/glade/porthole.glade
+msgid "U_nmerge"
+msgstr "Odinstaluj"
+
+#: porthole/glade/porthole.glade
+msgid "Not yet set..."
+msgstr "Jeszcze nie ustawiono..."
+
+#: porthole/glade/porthole.glade
+msgid "S_ync"
+msgstr "Sync"
+
+#: porthole/glade/porthole.glade
+msgid "Upgrade packages to newest versions"
+msgstr "Aktualizuj pakiety do najnowszych wersji"
+
+#: porthole/glade/porthole.glade
 msgid "_Upgrade"
 msgstr "Aktualizuj"
 
-#: porthole/glade/porthole.glade.h:73
-msgid "_Verbose"
-msgstr "SzczegÃ³Åy"
+#: porthole/glade/porthole.glade
+msgid "Set the terminal queue status, ie. Start, Pause or Timer"
+msgstr "Ustaw stan kolejki terminala: uruchomienie, wstrzymanie lub zegar"
 
-#: porthole/glade/porthole.glade.h:74
+#: porthole/glade/porthole.glade
+msgid "Queue"
+msgstr "Kolejka"
+
+#: porthole/glade/porthole.glade
+msgid ""
+"In order to access all the features of Porthole, please run it with root "
+"privileges."
+msgstr "By mieć dostęp do wszystkich opcji uruchom program z prawami roota "
+
+#: porthole/glade/porthole.glade
+msgid "Not Root"
+msgstr "NIE ROOT"
+
+#: porthole/glade/porthole.glade
 msgid "_View:"
 msgstr "Zobacz:"
 
-#: porthole/utils/utils.py:200
-msgid "Error reading emerge log file.  Check file permissions, or check for corrupt log file."
-msgstr "BÅÄd odczytu logÃ³w emerge. SprawdÅº uprawnienia oraz poprawnoÅÄ danych zawartych w pliku logÃ³w"
-
-#: porthole/plugin.py:202
-msgid "Enable"
-msgstr ""
-
-#: porthole/plugin.py:203
-msgid "Plug-in"
-msgstr ""
-
-#: porthole/packagebook/notebook.py:145
-msgid "Viewing Dependency of: "
-msgstr ""
-
-#: porthole/packagebook/depends.py:174
-msgid "Using "
-msgstr "UÅ¼ywa"
-
-#: porthole/packagebook/depends.py:177
-msgid "Not Using "
-msgstr "Nie uÅ¼ywa"
-
-#: porthole/packagebook/depends.py:217
-#, python-format
-msgid "Using %s"
-msgstr "UÅ¼ywa %s"
-
-#: porthole/packagebook/depends.py:222
-#, python-format
-msgid "Not Using %s"
-msgstr "Nie uÅ¼ywa %s"
-
-#: porthole/packagebook/depends.py:234
-msgid "Any of:"
-msgstr "KaÅ¼dy z:"
-
-#: porthole/packagebook/depends.py:238
-msgid "All of:"
-msgstr "Wszystkie z:"
-
-#: porthole/packagebook/depends.py:316
-#: porthole/packagebook/summary.py:562
-#: porthole/backends/utilities.py:76
-#: porthole/advancedemerge/advemerge.py:678
-#: porthole/db/package.py:66
-#: porthole/db/package.py:82
-#: porthole/db/package.py:89
-#: porthole/db/package.py:97
-#: porthole/db/package.py:105
-#: porthole/db/package.py:117
-#: porthole/db/package.py:135
-#: porthole/db/package.py:145
-#: porthole/db/package.py:155
-#: porthole/db/package.py:163
-#: porthole/db/package.py:180
-#: porthole/db/package.py:187
-#: porthole/db/package.py:206
-#: porthole/db/package.py:214
-#: porthole/db/package.py:231
-#: porthole/db/package.py:243
-#: porthole/db/package.py:257
-#: porthole/db/package.py:280
-#: porthole/readers/sets.py:73
-#: porthole/readers/sets.py:74
-#: porthole/readers/readers.py:123
-#: porthole/readers/readers.py:124
-#: porthole/readers/deprecated.py:84
-#: porthole/readers/deprecated.py:85
-#: porthole/readers/upgradeables.py:94
-#: porthole/readers/upgradeables.py:95
-#: porthole/views/package.py:329
-#: porthole/views/package.py:435
-#: porthole/views/package.py:480
-#: porthole/views/package.py:542
-#: porthole/mainwindow.py:1019
-msgid "None"
-msgstr "Brak"
-
-#: porthole/packagebook/summary.py:86
-msgid "Emerge this ebuild"
-msgstr "Zainstaluj tego ebuilda"
-
-#: porthole/packagebook/summary.py:88
-msgid "Pretend Emerge this ebuild"
-msgstr "Symuluj instalacjÄ tego ebuilda"
-
-#: porthole/packagebook/summary.py:90
-msgid "Sudo Emerge this ebuild"
-msgstr "Sudo Instalacja tego ebuilda"
-
-#: porthole/packagebook/summary.py:92
-msgid "Unmerge this ebuild"
-msgstr "Odinstaluj ebuilda"
-
-#: porthole/packagebook/summary.py:94
-msgid "Sudo Unmerge this ebuild"
-msgstr "Sudo deinstalacja ebuilda"
-
-#: porthole/packagebook/summary.py:96
-#: porthole/views/depends.py:132
-#, fuzzy
-msgid "Advanced Emerge"
-msgstr "Zaawansowane opcje instalacji"
-
-#: porthole/packagebook/summary.py:98
-#, fuzzy
-msgid "Remove this arch from package.keywords"
-msgstr "UsuÅ %s z package.keywords"
-
-#: porthole/packagebook/summary.py:100
-msgid "Remove ebuild keyword from package.keywords"
-msgstr "UsuÅ  z package.keywords"
-
-#: porthole/packagebook/summary.py:102
-msgid "Remask this ebuild"
-msgstr "Zamaskuj tego ebuilda"
-
-#: porthole/packagebook/summary.py:104
-#, fuzzy
-msgid "Show the properties for this ebuild"
-msgstr "Sudo Instalacja tego ebuilda"
-
-#: porthole/packagebook/summary.py:109
-#, python-format
-msgid "Add %s to package.keywords (for this ebuild only)"
-msgstr "Dodaj %s do package.keywords (dla tego ebuilda)"
-
-#: porthole/packagebook/summary.py:111
-#, fuzzy
-msgid "Add this arch to package.keywords"
-msgstr "Dodaj z %s do package.keywords"
-
-#: porthole/packagebook/summary.py:115
-#, fuzzy
-msgid "Add to package.keywords (for this ebuild only)"
-msgstr "Dodaj %s do package.keywords (dla tego ebuilda)"
-
-#: porthole/packagebook/summary.py:116
-#, fuzzy
-msgid "Add to package.keywords"
-msgstr "Dodaj z %s do package.keywords"
-
-#: porthole/packagebook/summary.py:127
-#, fuzzy
-msgid "Mask this ebuild or package"
-msgstr "UsuÅ maskowanie tego ebuilda"
-
-#: porthole/packagebook/summary.py:128
-#, fuzzy
-msgid "Unmask this ebuild or package"
-msgstr "UsuÅ maskowanie tego ebuilda"
-
-#: porthole/packagebook/summary.py:275
-#, python-format
-msgid "\tSlot %s: "
-msgstr "\tSlot %s: "
-
-#: porthole/packagebook/summary.py:296
-msgid "\tNone"
-msgstr "\tBrak"
-
-#: porthole/packagebook/summary.py:323
-msgid "Slot"
-msgstr "Slot"
-
-#: porthole/packagebook/summary.py:326
-msgid "Overlay"
-msgstr ""
-
-#: porthole/packagebook/summary.py:349
-msgid "Ebuild version no longer supported"
-msgstr ""
-
-#: porthole/packagebook/summary.py:350
-msgid "Obsolete"
-msgstr ""
-
-#: porthole/packagebook/summary.py:354
-msgid "Y"
-msgstr "Y"
-
-#: porthole/packagebook/summary.py:356
-msgid "N"
-msgstr "N"
-
-#: porthole/packagebook/summary.py:436
-msgid "IUSE: "
-msgstr ""
-
-#: porthole/packagebook/summary.py:441
-#, fuzzy
-msgid "Use flags settings: "
-msgstr "Flagi USE: "
-
-#: porthole/packagebook/summary.py:446
-msgid "Final environment Use flags: "
-msgstr ""
-
-#: porthole/packagebook/summary.py:453
-msgid "Keywords: "
-msgstr "Keywords:"
-
-#: porthole/packagebook/summary.py:465
-msgid "License: "
-msgstr "Licencja"
-
-#: porthole/packagebook/summary.py:548
-msgid "User Configs: "
-msgstr ""
-
-#: porthole/packagebook/summary.py:643
-#, fuzzy
-msgid "Long Description: "
-msgstr "DÅugi opis"
-
-#: porthole/packagebook/summary.py:664
-msgid "Installed versions:\n"
-msgstr "Zainstalowana wersja:\n"
-
-#: porthole/packagebook/summary.py:668
-#: porthole/loaders/loaders.py:162
-msgid "Not installed"
-msgstr "Nie zainstalowany"
-
-#: porthole/packagebook/summary.py:673
-#, python-format
-msgid "Available versions for %s:\n"
-msgstr "DostÄpne wersje dla %s:\n"
-
-#: porthole/packagebook/summary.py:677
-msgid "Properties for version: "
-msgstr "WÅaÅciwoÅci dla wersji: "
-
-#: porthole/backends/metadata.py:142
-#, python-format
-msgid "Metadata file \"%s\" does not exist."
-msgstr "Plik Metadanych \"%s\" nie istnieje"
-
-#: porthole/backends/pkgcore_lib.py:34
-msgid "Could not find pkgcore module."
-msgstr ""
-
-#: porthole/backends/pkgcore_lib.py:38
-msgid "Could not find pkgcore.config module."
-msgstr ""
-
-#: porthole/backends/pkgcore_lib.py:42
-msgid "Could not find pkgcore.const module."
-msgstr ""
-
-#: porthole/backends/pkgcore_lib.py:46
-msgid "Could not find pkgcore.util.file.read_bash module."
-msgstr ""
-
-#: porthole/backends/pkgcore_lib.py:50
-msgid "Could not find pkgcore.package.atom module."
-msgstr ""
-
-#: porthole/backends/pkgcore_lib.py:56
-#: porthole/backends/set_config.py:34
-#: porthole/backends/portagelib.py:63
-msgid ""
-"Could not find portage module.\n"
-"Are you sure this is a Gentoo system?"
-msgstr ""
-"Nie mogÄ znaleÅÄ Portage\n"
-" Czy to Gentoo?"
-
-#: porthole/backends/pkgcore_lib.py:550
-#: porthole/backends/portagelib.py:560
-msgid "No masking reason given"
-msgstr "Nie podano powodu maskowania"
-
-#: porthole/backends/utilities.py:83
-#: porthole/mainwindow.py:309
-msgid "Unknown"
-msgstr "Nieznany"
-
-#: porthole/advancedemerge/advemerge.py:98
-#, python-format
-msgid "Advanced Emerge Settings for %s"
-msgstr "Zaawansowane ustawienia Emerge dla %s"
-
-#: porthole/advancedemerge/advemerge.py:142
-#: porthole/advancedemerge/advemerge.py:339
-#, python-format
-msgid "Slot:%s"
-msgstr "Slot:%s"
-
-#: porthole/advancedemerge/advemerge.py:144
-#: porthole/advancedemerge/advemerge.py:341
-msgid "   {unavailable}"
-msgstr " {niedostÄpny}"
-
-#: porthole/advancedemerge/advemerge.py:146
-#: porthole/advancedemerge/advemerge.py:343
-msgid "   (unstable)"
-msgstr " (niestabilny)"
-
-#: porthole/advancedemerge/advemerge.py:148
-#: porthole/advancedemerge/advemerge.py:345
-msgid "   [MASKED]"
-msgstr " [ZAMASKOWANY]"
-
-#: porthole/advancedemerge/advemerge.py:151
-#: porthole/advancedemerge/advemerge.py:348
-msgid "   (recommended) (downgrade)"
-msgstr " (zalecane) (obniÅ¼enie wersji)"
-
-#: porthole/advancedemerge/advemerge.py:153
-#: porthole/advancedemerge/advemerge.py:350
-msgid "   (recommended)"
-msgstr " (zalecane)"
-
-#: porthole/advancedemerge/advemerge.py:156
-#: porthole/advancedemerge/advemerge.py:353
-msgid "   [installed]"
-msgstr " [zainstalowane]"
-
-#: porthole/advancedemerge/advemerge.py:638
-msgid "Unsupported use flag"
-msgstr "Niewspierana flaga USE"
-
-#: porthole/terminal/term_queue.py:182
-msgid "id"
-msgstr ""
-
-#: porthole/terminal/term_queue.py:187
-msgid "Packages to be merged      "
-msgstr "Pakiety do instalacji    "
-
-#: porthole/terminal/term_queue.py:200
-msgid "Sender"
-msgstr ""
-
-#: porthole/terminal/term_queue.py:222
-msgid ""
-"The package you selected is already in the emerge queue,\n"
-"but it has been killed. Would you like to resume the emerge?"
-msgstr ""
-"Pakiet, ktÃ³ry wybraÅeÅ jest juÅ¼ w kolejce do instalacji\n"
-", lecz zostaÅ usuniÄty. WstrzymaÄ instalacjÄ?"
-
-#: porthole/terminal/term_queue.py:252
-msgid "The package you selected is already in the emerge queue!"
-msgstr "Zaznaczony pakiet jest juÅ¼ w kolejce do instalacji"
-
-#: porthole/terminal/term_queue.py:253
-#: porthole/terminal/term_queue.py:254
-msgid "Error Adding Package To Queue!"
-msgstr "BÅÄd przy dodawaniu pakietu do kolejki"
-
-#: porthole/terminal/term_queue.py:255
-msgid "OK"
-msgstr "OK"
-
-#: porthole/terminal/constants.py:46
-msgid "*** process killed ***\n"
-msgstr "*** proces zabity ***\n"
-
-#: porthole/terminal/constants.py:47
-msgid "*** process completed ***\n"
-msgstr "*** proces zakoÅczony ***\n"
-
-#: porthole/terminal/constants.py:48
-msgid "Warnings"
-msgstr "OstrzeÅ¼enia"
-
-#: porthole/terminal/constants.py:48
-msgid "Cautions"
-msgstr "Uwagi"
-
-#: porthole/terminal/constants.py:48
-msgid "Emerge queue"
-msgstr "Kolejka pakietÃ³w do instalacji"
-
-#: porthole/terminal/terminal.py:294
-msgid "Non-DBus"
-msgstr ""
-
-#: porthole/terminal/terminal.py:436
-msgid "***Log Process Killed!"
-msgstr "***Zabity proces LogÃ³w!"
-
-#: porthole/terminal/terminal.py:504
-msgid "Confirm: Kill the Running Process"
-msgstr "PotwierdÅº: Zabij aktywny proces"
-
-#: porthole/terminal/terminal.py:790
-#, python-format
-msgid "*** Log loading complete : %s"
-msgstr "*** Åadowanie LogÃ³w zakoÅczone: %s"
-
-#: porthole/terminal/terminal.py:807
-msgid "_Cancel"
-msgstr "_Anuluj"
-
-#: porthole/terminal/terminal.py:815
-#, python-format
-msgid ""
-"'sudo -p Password: ' requires your user password to perform the command:\n"
-"'%s'"
-msgstr ""
-"'Sudo' wymaga twojego hasÅa by wykonaÄ operacjÄ:\n"
-" '%s'"
-
-#: porthole/terminal/terminal.py:819
-#, fuzzy, python-format
-msgid ""
-"'sudo: ' requires your user password to perform the command:\n"
-"'%s'"
-msgstr ""
-"'Sudo' wymaga twojego hasÅa by wykonaÄ operacjÄ:\n"
-" '%s'"
-
-#: porthole/terminal/terminal.py:824
-#: porthole/terminal/terminal.py:828
-#, python-format
-msgid ""
-"'su' requires the root password to perform the command:\n"
-"'%s'"
-msgstr ""
-"'su' wymaga hasÅa roota by wykonaÄ polecenie:\n"
-"'%s'"
-
-#: porthole/terminal/terminal.py:831
-#, fuzzy, python-format
-msgid ""
-"Password Required to perform the command:\n"
-"'%s'"
-msgstr ""
-"'Sudo' wymaga twojego hasÅa by wykonaÄ operacjÄ:\n"
-" '%s'"
-
-#: porthole/terminal/terminal.py:836
-msgid "Password: "
-msgstr "HasÅo: "
-
-#: porthole/terminal/terminal.py:919
-#, python-format
-msgid "*** Total warnings count for merge = %d \n"
-msgstr "*** Suma ostrzeÅ¼eÅ dla instalacji = %d \n"
-
-#: porthole/terminal/terminal.py:925
-#, python-format
-msgid "*** Total cautions count for merge = %d \n"
-msgstr "*** Suma uwag dla instalacji = %d \n"
-
-#: porthole/terminal/terminal.py:1049
-msgid "*** Unfortunately, you don't have enough logged information about the listed packages to calculate estimated build times accurately.\n"
-msgstr "*** Niestety nie masz doÅÄ informacji w logach by wyliczyÄ bardziej dokÅadny czas kompilacji.\n"
-
-#: porthole/terminal/terminal.py:1055
-#, python-format
-msgid "*** Based on the build history of these packages on your system, I can estimate that emerging them usually takes, on average, %(days)d days, %(hours)d hrs, %(minutes)d mins, and %(seconds)d secs.\n"
-msgstr "*** KorzystajÄc z logÃ³w mogÄ okreÅliÄ Åredni czas kompilacji danego pakietu - %(days)d dni, %(hours)d godzin, %(minutes)d minut i %(seconds)d sekund.\n"
-
-#: porthole/terminal/terminal.py:1064
-msgid "*** Note: If you have a lot of programs running on your system while porthole is emerging packages, or if you have changed your hardware since the last time you built some of these packages, this estimate may be inaccurate.\n"
-msgstr "*** Notka: DuÅ¼e obciÄÅ¼enie systemu przez inne aplikacje moÅ¼e wydÅuÅ¼yÄ czas kompilacji.\n"
-
-#: porthole/terminal/terminal.py:1086
-msgid "*** Unknown File Loading error"
-msgstr "*** Nieznany bÅÄd Åadowania PlikÃ³w"
-
-#: porthole/terminal/terminal.py:1090
-msgid "*** File Loading... Processing..."
-msgstr "*** Åadowanie PlikÃ³w... "
-
-#: porthole/terminal/terminal.py:1099
-#: porthole/terminal/terminal.py:1103
-msgid ": Open log File"
-msgstr ": OtwÃ³rz plik logÃ³w"
-
-#: porthole/terminal/terminal.py:1144
-#: porthole/dialogs/fileselector.py:78
-#, python-format
-msgid "Ovewrite existing file '%s'?"
-msgstr "Nadpisz istniejÄcy plik '%s'?"
-
-#: porthole/terminal/terminal.py:1208
-#, python-format
-msgid "*** Loading File : %s"
-msgstr "*** ÅadujÄ Plik : %s"
-
-#: porthole/terminal/terminal.py:1213
-#, python-format
-msgid "Cannot open file '%(filename)s': %(errmsg)s"
-msgstr "Nie mogÄ otworzyÄ pliku  '%(filename)s': %(errmsg)s"
-
-#: porthole/terminal/terminal.py:1239
-#, python-format
-msgid "Cannot back up '%(filename)s' to '%(bak_filename)s': %(errmsg)s"
-msgstr "Nie mogÄ skopiowaÄ '%(filename)s' jako '%(bak_filename)s': %(errmsg)s"
-
-#: porthole/terminal/terminal.py:1248
-#, python-format
-msgid "*** saving file: %s"
-msgstr "*** zapisujÄ plik: %s"
-
-#: porthole/terminal/terminal.py:1282
-#, python-format
-msgid ""
-"Can't restore backup file '%(filename)s' to '%(bak_filename)s': %(errmsg)s\n"
-"Backup left as '%(bak_filename)s'"
-msgstr ""
-"Nie mogÄ przywrÃ³ciÄ pliku z kopii '%(filename)s' jako '%(bak_filename)s': %(errmsg)s\n"
-"Plik kopii zostawiony jako '%(bak_filename)s'"
-
-#: porthole/terminal/terminal.py:1289
-#, python-format
-msgid "*** File saved : %s"
-msgstr "*** Plik zapisany: %s"
-
-#: porthole/terminal/terminal.py:1299
-#, python-format
-msgid "Save log to '%s'?"
-msgstr "ZapisaÄ logi do pliku '%s'?"
-
-#: porthole/loaders/loaders.py:79
-#, python-format
-msgid ""
-"This %s has an encoding method unknown to porthole.\n"
-"Please report this to bugs.gentoo.org and porthole's bugtracker"
-msgstr ""
-"Ten %s ma nieznany dla porthole system kodowanie\n"
-" ZgÅoÅ bÅÄd na bugs.gentoo.org i na bugtracku porthole"
-
-#: porthole/loaders/loaders.py:137
+#: porthole/glade/porthole.glade
+msgid "Refresh the Current View"
+msgstr "Odświerz listę"
+
+#: porthole/glade/porthole.glade
+msgid "Search by use flag, architecture or status"
+msgstr "Szukaj według flagi USE, architektury lub stanu"
+
+#: porthole/glade/porthole.glade porthole/terminal/constants.py
+msgid "Summary"
+msgstr "Podsumowanie"
+
+#: porthole/glade/porthole.glade porthole/readers/upgradeables.py
+#: porthole/views/depends.py
+msgid "Dependencies"
+msgstr "Zależności"
+
+#: porthole/glade/porthole.glade porthole/loaders/changelog.py
+msgid "Changelog"
+msgstr "Changelog"
+
+#: porthole/glade/porthole.glade
+msgid "Installed files"
+msgstr "Zainstalowane pliki"
+
+#: porthole/glade/porthole.glade
+msgid "Ebuild"
+msgstr "Ebuild"
+
+#: porthole/glade/porthole.glade
+msgid "Needed by"
+msgstr "Wymagany przez"
+
+#: porthole/glade/porthole.glade
+msgid "The installed packages that depend on this package"
+msgstr "Zainstalowane pakiety, które zależą od tego pakietu"
+
+#: porthole/glade/porthole.glade
+msgid "Use flags"
+msgstr "Flagi USE"
+
+#: porthole/glade/porthole.glade
+msgid "Porthole Terminal"
+msgstr "Terminal Porthole"
+
+#: porthole/glade/porthole.glade
+msgid "_Process"
+msgstr "Proces"
+
+#: porthole/glade/porthole.glade
+msgid "_Resume"
+msgstr "Wznów"
+
+#: porthole/glade/porthole.glade
+msgid "_Normal"
+msgstr "Normalny"
+
+#: porthole/glade/porthole.glade
+msgid "_Skip First Package"
+msgstr "Opóśc pierwszy pakiet"
+
+#: porthole/glade/porthole.glade
+msgid "Skip _Queue Item"
+msgstr "Pomiń element _kolejki"
+
+#: porthole/glade/porthole.glade
+msgid "_Kill Process"
+msgstr "Zabij Proces"
+
+#: porthole/glade/porthole.glade
+msgid "Save _Log"
+msgstr "Zapisz log"
+
+#: porthole/glade/porthole.glade
+msgid "Save Log _As"
+msgstr "Zapisz log jako"
+
+#: porthole/glade/porthole.glade
+msgid "_Open Log"
+msgstr "Otwórz log"
+
+#: porthole/glade/porthole.glade
+msgid "_Close Window"
+msgstr "Zamknij Okno"
+
+#: porthole/glade/porthole.glade
+msgid "_Edit"
+msgstr "Edytuj"
+
+#: porthole/glade/porthole.glade
+msgid "_Queue"
+msgstr "Kolejka"
+
+#: porthole/glade/porthole.glade
+msgid "Temporarily stop any remaining processes from starting"
+msgstr "Tymczasowo nie uruchamiaj pozostałych procesów"
+
+#: porthole/glade/porthole.glade
+msgid "Re_sume"
+msgstr "_Wznów"
+
+#: porthole/glade/porthole.glade
+msgid "Resume the queue processes remaining"
+msgstr "Wznów pozostałe procesy w kolejce"
+
+#: porthole/glade/porthole.glade
+msgid "Ti_mer"
+msgstr "_Zegar"
+
+#: porthole/glade/porthole.glade
+msgid "Move _Top"
+msgstr "Na _początek"
+
+#: porthole/glade/porthole.glade
+msgid "Moves the selected process to start next"
+msgstr "Przesuwa wybrany proces, aby uruchomił się jako następny"
+
+#: porthole/glade/porthole.glade
+msgid "Move _Up"
+msgstr "W górę"
+
+#: porthole/glade/porthole.glade
+msgid "Move _Down"
+msgstr "W dół"
+
+#: porthole/glade/porthole.glade
+msgid "Move _Bottom"
+msgstr "Na _koniec"
+
+#: porthole/glade/porthole.glade
+msgid "Moves the selected process to the end of the queue"
+msgstr "Przesuwa wybrany proces na koniec kolejki"
+
+#: porthole/glade/porthole.glade
+msgid "Removes selected queue item(s)"
+msgstr "Usuwa wybrane elementy kolejki"
+
+#: porthole/glade/porthole.glade
+msgid "Clears the entire queue"
+msgstr "Czyści całą kolejkę"
+
+#: porthole/glade/porthole.glade porthole/terminal/constants.py
+msgid "Process"
+msgstr "Proces"
+
+#: porthole/glade/porthole.glade
+msgid "Warnings! "
+msgstr "Uwaga! "
+
+#: porthole/glade/porthole.glade
+msgid "Cautions "
+msgstr "Uwaga"
+
+#: porthole/glade/porthole.glade
+msgid "Information "
+msgstr "Informacje "
+
+#: porthole/glade/porthole.glade
+msgid "Emerge Queue"
+msgstr "Kolejka instalacji"
+
+#: porthole/glade/porthole.glade
+msgid "Pause any commands in the queue"
+msgstr "Wstrzymaj polecenia w kolejce"
+
+#: porthole/glade/porthole.glade
+msgid "Run commands in the queue"
+msgstr "Uruchom polecenia w kolejce"
+
+#: porthole/glade/porthole.glade porthole/terminal/term_queue.py
+msgid "Set the times to start and to pause the queue"
+msgstr "Ustaw godziny uruchomienia i wstrzymania kolejki"
+
+#: porthole/glade/porthole.glade
+msgid "_Kill"
+msgstr "_Zabij"
+
+#: porthole/glade/porthole.glade
+msgid "Please Enter Command to Execute"
+msgstr "Podaj polecenie do wykonania"
+
+#: porthole/glade/porthole.glade
+msgid "RUN :"
+msgstr "Uruchom: "
+
+#: porthole/glade/porthole.glade
+msgid "Plugin Settings"
+msgstr "Ustawienia wtyczki"
+
+#: porthole/glade/porthole.glade
+msgid "<b>Plugin List</b>"
+msgstr "<b>Lista wtyczek</b>"
+
+#: porthole/glade/porthole.glade
+msgid "<b>Plugin Description</b>"
+msgstr "<b>Opis wtyczki</b>"
+
+#: porthole/glade/porthole.glade
+msgid "<b>Plugin Options</b>"
+msgstr "<b>Opcja wtyczek</b>"
+
+#: porthole/loaders/changelog.py porthole/loaders/loaders.py
 #, python-format
 msgid "%s is Empty"
-msgstr "%s nie jest Pusty"
+msgstr "%s: puste"
 
-#: porthole/loaders/loaders.py:140
-#: porthole/loaders/loaders.py:143
+#: porthole/loaders/changelog.py porthole/loaders/loaders.py
 #, python-format
 msgid "%s Not Available"
-msgstr "%s NiedostÄpny"
+msgstr "%s Niedostępny"
 
-#: porthole/loaders/loaders.py:165
+#: porthole/loaders/changelog.py
+msgid "Loading the changelog..."
+msgstr "Wczytywanie dziennika zmian..."
+
+#: porthole/loaders/changelog.py
+#, python-format
+msgid "The changelog could not be downloaded: %s"
+msgstr "Nie można pobrać dziennika zmian: %s"
+
+#: porthole/loaders/changelog.py
+#, python-format
+msgid "All changes: %s"
+msgstr "Wszystkie zmiany: %s"
+
+#: porthole/loaders/changelog.py
+msgid "too much data"
+msgstr "zbyt dużo danych"
+
+#: porthole/loaders/changelog.py
+msgid "There are no changes."
+msgstr "Brak zmian."
+
+#: porthole/loaders/loaders.py
 msgid ""
 "No data currently available.\n"
 "The package may not be installed"
 msgstr ""
-"Brak dostÄpnych danych\n"
-" Pakiet moÅ¼e byÄ nie zainstalowany"
+"Brak dostępnych danych\n"
+" Pakiet może być nie zainstalowany"
 
-#: porthole/loaders/loaders.py:169
+#: porthole/loaders/loaders.py porthole/packagebook/summary.py
+#: porthole/views/needed_by.py
+msgid "Not installed"
+msgstr "Nie zainstalowany"
+
+#: porthole/loaders/loaders.py
 #, python-format
 msgid ""
 "%(installed_count)i installed files for: %(ebuild)s \n"
 "\n"
 msgstr ""
+"Zainstalowanych plików: %(installed_count)i dla: %(ebuild)s \n"
+"\n"
 
-#: porthole/config/preferences.py:294
-#: porthole/config/preferences.py:334
-msgid "Sync"
-msgstr "Sync"
-
-#: porthole/config/preferences.py:335
-msgid "WebRsync"
-msgstr "WebRsync"
-
-#: porthole/db/user_configs.py:321
-#, fuzzy, python-format
-msgid "Porthole: Please select the %s file to use"
-msgstr "Porthole: Wybierz kolor czcionki  %s"
-
-#: porthole/readers/upgradeables.py:38
-#: porthole/readers/upgradeables.py:56
-#: porthole/readers/upgradeables.py:57
-#: porthole/readers/upgradeables.py:113
-#: porthole/readers/upgradeables.py:115
-#: porthole/readers/upgradeables.py:117
-#: porthole/readers/upgradeables.py:135
-msgid "System"
-msgstr ""
-
-#: porthole/readers/upgradeables.py:38
-#: porthole/readers/upgradeables.py:133
-#: porthole/readers/upgradeables.py:134
-#: porthole/mainwindow.py:77
-#: porthole/mainwindow.py:234
-#, fuzzy
-msgid "Sets"
-msgstr "Ustawienia"
-
-#: porthole/readers/upgradeables.py:38
-#: porthole/readers/upgradeables.py:56
-#: porthole/readers/upgradeables.py:57
-#: porthole/readers/upgradeables.py:135
-msgid "World"
-msgstr ""
-
-#: porthole/dialogs/simple.py:58
-msgid "_Yes"
-msgstr "_Tak"
-
-#: porthole/dialogs/simple.py:60
-msgid "_No"
-msgstr "_Nie"
-
-#: porthole/dialogs/simple.py:71
-msgid "Loading"
-msgstr "ÅadujÄ"
-
-#: porthole/dialogs/command.py:89
-#: porthole/dialogs/command.py:98
-msgid "command line entry"
-msgstr "wpis wiersza poleceÅ"
-
-#: porthole/dialogs/about.py:54
+#: porthole/mainwindow.py
 #, python-format
-msgid "About Porthole %s"
-msgstr "Porthole %s"
+msgid "It is still in testing (~%s)."
+msgstr "Jest jeszcze w fazie testów (~%s)."
 
-#: porthole/version.py:25
-#, fuzzy
-msgid "Copyright (c) 2003 - 2009"
-msgstr "Copyright (c) 2003 - 2008"
-
-#: porthole/views/package.py:70
-#: porthole/views/menus.py:49
-#: porthole/views/depends.py:128
-msgid "Pretend Emerge"
-msgstr "Symulacja Emerge"
-
-#: porthole/views/package.py:72
-#: porthole/views/menus.py:51
-#: porthole/views/depends.py:130
-msgid "Sudo Emerge"
-msgstr "Sudo Emerge"
-
-#: porthole/views/package.py:74
-#: porthole/views/menus.py:53
-msgid "Unmerge"
-msgstr "Odinstaluj"
-
-#: porthole/views/package.py:76
-#: porthole/views/menus.py:55
-msgid "Sudo Unmerge"
-msgstr "Sudo deinstalacja"
-
-#: porthole/views/package.py:78
-#: porthole/views/menus.py:57
-#: porthole/views/depends.py:138
+#: porthole/mainwindow.py
 #, python-format
-msgid "Append with %s to package.keywords"
-msgstr "Dodaj z %s do package.keywords"
+msgid "It has no keyword for %s, so nobody has tested it there."
+msgstr "Nie ma słowa kluczowego dla %s, więc nikt go tam nie testował."
 
-#: porthole/views/package.py:80
-#: porthole/views/menus.py:59
-msgid "De-Select all"
-msgstr "Odznacz wszystkie"
+#: porthole/mainwindow.py
+msgid "It is in package.mask:"
+msgstr "Jest w package.mask:"
 
-#: porthole/views/package.py:82
-#: porthole/views/menus.py:61
-msgid "Select all"
-msgstr "Zaznacz wszystkie"
-
-#: porthole/views/package.py:96
-msgid "Packages"
-msgstr "Pakiety"
-
-#: porthole/views/category.py:43
-#: porthole/views/category.py:71
-msgid "Categories"
-msgstr "Kategorie"
-
-#: porthole/views/category.py:49
-msgid "# pkgs"
-msgstr ""
-
-#: porthole/views/category.py:69
-msgid "Search History"
-msgstr "Szukaj w Historii"
-
-#: porthole/views/depends.py:67
-#, fuzzy
-msgid "Package"
-msgstr "Pakiety"
-
-#: porthole/views/depends.py:106
-msgid "Required USE"
-msgstr ""
-
-#: porthole/views/depends.py:377
-#, fuzzy
-msgid "Porthole Dependency Viewer"
-msgstr "PrzeglÄdarka LogÃ³w"
-
-#: porthole/mainwindow.py:77
-#, fuzzy
+#: porthole/mainwindow.py
 msgid "Deprecated"
-msgstr "pretend"
+msgstr "Przestarzałe"
 
-#: porthole/mainwindow.py:77
-#, fuzzy
+#: porthole/mainwindow.py porthole/readers/upgradeables.py
+msgid "Sets"
+msgstr "Zestawy"
+
+#: porthole/mainwindow.py
 msgid "Upgradable"
-msgstr "Aktualizuj"
+msgstr "Do aktualizacji"
 
-#: porthole/mainwindow.py:188
+#: porthole/mainwindow.py
 msgid ""
 " Synchronise Package Database \n"
 " The last sync was done:\n"
 msgstr ""
-"Aktualizacja Drzewa PakietÃ³w\n"
+"Aktualizacja Drzewa Pakietów\n"
 " Ostatnia aktualizacja:\n"
 
-#: porthole/mainwindow.py:233
+#: porthole/mainwindow.py
 msgid "All Packages"
 msgstr "Wszystkie pakiety"
 
-#: porthole/mainwindow.py:233
+#: porthole/mainwindow.py
 msgid "Installed Packages"
 msgstr "Zainstalowane Pakiety"
 
-#: porthole/mainwindow.py:233
+#: porthole/mainwindow.py
 msgid "Search Results"
 msgstr "Wyniki wyszukiwania"
 
-#: porthole/mainwindow.py:233
+#: porthole/mainwindow.py
 msgid "Upgradable Packages"
 msgstr "Pakiety do aktualizacji"
 
-#: porthole/mainwindow.py:234
-#, fuzzy
+#: porthole/mainwindow.py
 msgid "Deprecated Packages"
-msgstr "Aktualizuj Pakiety"
+msgstr "Przestarzałe pakiety"
 
-#: porthole/mainwindow.py:251
+#: porthole/mainwindow.py
 msgid "Active Plugins"
 msgstr "Aktywne Wtyczki"
 
-#: porthole/mainwindow.py:264
+#: porthole/mainwindow.py
 msgid "Loading database"
-msgstr "ÅadujÄ bazÄ danych"
+msgstr "Ładuję bazę danych"
 
-#: porthole/mainwindow.py:265
+#: porthole/mainwindow.py
 msgid "Initializing database. Please wait..."
-msgstr "Uruchamiam bazÄ danych. ProszÄ czekaÄ"
+msgstr "Uruchamiam bazę danych. Proszę czekać"
 
-#: porthole/mainwindow.py:338
+#: porthole/mainwindow.py
 msgid "Reloading database"
-msgstr "PrzeÅadowujÄ bazÄ danych"
+msgstr "Przeładowuję bazę danych"
 
-#: porthole/mainwindow.py:442
+#: porthole/mainwindow.py
 msgid "No root privileges"
 msgstr "Brak praw roota"
 
-#: porthole/mainwindow.py:444
+#: porthole/mainwindow.py
 msgid ""
-"In order to access all the features of Porthole,\n"
-"please run it with root privileges."
+"No privilege escalation tool found.\n"
+"Please install doas, sudo, or pkexec to use\n"
+"all features of Porthole."
 msgstr ""
-"By mieÄ dostÄp do wszystkich opcji Porthole\n"
-"uruchom program z prawami roota."
+"Nie znaleziono programu do uzyskania uprawnień administratora.\n"
+"Zainstaluj doas, sudo lub pkexec, aby używać\n"
+"wszystkich funkcji Porthole."
 
-#: porthole/mainwindow.py:447
+#: porthole/mainwindow.py
 msgid "_Ok"
 msgstr "_Ok"
 
-#: porthole/mainwindow.py:469
+#: porthole/mainwindow.py
 #, python-format
 msgid "%(base)s: %(count)i packages read"
-msgstr "%(base)s: %(count)i pakietÃ³w odczytanych"
+msgstr "%(base)s: %(count)i pakietów odczytanych"
 
-#: porthole/mainwindow.py:488
+#: porthole/mainwindow.py
 #, python-format
 msgid "%(base)s: Populating tree"
-msgstr "%(base)s: GenerujÄ drzewo"
+msgstr "%(base)s: Generuję drzewo"
 
-#: porthole/mainwindow.py:609
-#, fuzzy
+#: porthole/mainwindow.py porthole/plugin.py
 msgid "Porthole Main Window"
-msgstr "GÅÃ³wne okno"
+msgstr "Główne okno Porthole"
 
-#: porthole/mainwindow.py:813
+#: porthole/mainwindow.py
+msgid "_Start the queue"
+msgstr "_Uruchom kolejkę"
+
+#: porthole/mainwindow.py
+msgid "_Pause the queue"
+msgstr "_Wstrzymaj kolejkę"
+
+#: porthole/mainwindow.py
+msgid "Set the _timer..."
+msgstr "Ustaw _zegar..."
+
+#: porthole/mainwindow.py
+msgid "Show the _queue"
+msgstr "_Pokaż kolejkę"
+
+#: porthole/mainwindow.py
+#, python-format
+msgid ""
+"These commands were left in the queue when Porthole was closed:\n"
+"\n"
+"%s\n"
+"\n"
+"Do you want to put them back in the queue? It will be paused until you start "
+"it."
+msgstr ""
+"Te polecenia pozostały w kolejce, gdy Porthole zostało zamknięte:\n"
+"\n"
+"%s\n"
+"\n"
+"Czy umieścić je z powrotem w kolejce? Będzie ona wstrzymana, dopóki jej nie "
+"uruchomisz."
+
+#: porthole/mainwindow.py
+#, python-format
+msgid "%s is masked:"
+msgstr "%s jest zamaskowany:"
+
+#: porthole/mainwindow.py
+msgid "Do you want to add this to your configuration and emerge it?"
+msgstr "Czy dodać to do konfiguracji i zainstalować pakiet?"
+
+#: porthole/mainwindow.py
+msgid "_Accept and emerge"
+msgstr "_Zaakceptuj i zainstaluj"
+
+#: porthole/mainwindow.py
+#, python-format
+msgid "%s is still masked, the configuration was not changed."
+msgstr "%s jest nadal zamaskowany, konfiguracja nie została zmieniona."
+
+#: porthole/mainwindow.py
 msgid "Upgrade requested"
-msgstr "RzÄdanie aktualizacji"
+msgstr "Rządanie aktualizacji"
 
-#: porthole/mainwindow.py:815
+#: porthole/mainwindow.py
 msgid "Do you want to upgrade all packages in your world file?"
-msgstr "Czy zaktualizowaÄ wszystkie pakiety w pliku world"
+msgstr "Czy zaktualizować wszystkie pakiety w pliku world"
 
-#: porthole/mainwindow.py:825
+#: porthole/mainwindow.py
 msgid "Upgradable dependencies:"
-msgstr "ZaleÅ¼noÅci do aktualizacji"
+msgstr "Zależności do aktualizacji"
 
-#: porthole/mainwindow.py:854
+#: porthole/mainwindow.py
 msgid "Please Wait!"
-msgstr "ProszÄ CzekaÄ!"
+msgstr "Proszę Czekać!"
 
-#: porthole/mainwindow.py:856
+#: porthole/mainwindow.py
 msgid "Loading package descriptions..."
-msgstr "ÅadujÄ opisy pakietÃ³w"
+msgstr "Ładuję opisy pakietów"
 
-#: porthole/mainwindow.py:898
+#: porthole/mainwindow.py
 #, python-format
 msgid "Searching descriptions for %s"
-msgstr "PrzeszukujÄ opisy w poszukiwaniu %s"
+msgstr "Przeszukuję opisy w poszukiwaniu %s"
 
-#: porthole/mainwindow.py:900
+#: porthole/mainwindow.py
 #, python-format
 msgid "Searching for %s"
 msgstr "Szukam %s"
 
-#: porthole/mainwindow.py:1187
-#, fuzzy, python-format
+#: porthole/mainwindow.py
+#, python-format
+msgid "Searching for %(term)s: %(percent)d%%"
+msgstr "Szukanie %(term)s: %(percent)d%%"
+
+#: porthole/mainwindow.py
+msgid "With a use flag"
+msgstr "Z flagą USE"
+
+#: porthole/mainwindow.py
+msgid "Available for an architecture"
+msgstr "Dostępne dla architektury"
+
+#: porthole/mainwindow.py
+msgid "Stable"
+msgstr "Stabilne"
+
+#: porthole/mainwindow.py
+msgid "Testing"
+msgstr "Testowe"
+
+#: porthole/mainwindow.py
+msgid "Masked"
+msgstr "Zamaskowane"
+
+#: porthole/mainwindow.py
+#, python-format
 msgid "Generating '%s' packages list..."
-msgstr "Szukam %s"
+msgstr "Tworzenie listy pakietów '%s'..."
 
-#: porthole/mainwindow.py:1258
-#, fuzzy, python-format
+#: porthole/mainwindow.py
+#, python-format
 msgid "Searching for '%s' packages..."
-msgstr "Szukam %s"
+msgstr "Szukanie pakietów '%s'..."
 
-#: porthole/mainwindow.py:1275
+#: porthole/mainwindow.py
 msgid "Building Package List"
-msgstr "BudujÄ listÄ pakietÃ³w"
+msgstr "Buduję listę pakietów"
 
-#: porthole/mainwindow.py:1286
+#: porthole/mainwindow.py
 msgid "Done: "
-msgstr "SkoÅczone: "
+msgstr "Skończone: "
 
-#: porthole/mainwindow.py:1299
-#: porthole/mainwindow.py:1305
+#: porthole/mainwindow.py
 #, python-format
 msgid "%(pack)d packages in %(cat)d categories"
-msgstr "%(pack)d pakietÃ³w w %(cat)d kategoriach"
+msgstr "%(pack)d pakietów w %(cat)d kategoriach"
 
-#: porthole/mainwindow.py:1392
+#: porthole/mainwindow.py
+msgid ""
+"It will not start if you close Porthole now, but the commands are kept for "
+"the next time. Close Porthole?"
+msgstr ""
+"Nie uruchomi się, jeśli teraz zamkniesz Porthole, ale polecenia zostaną "
+"zachowane na następny raz. Zamknąć Porthole?"
+
+#: porthole/mainwindow.py
 msgid "Confirm: Kill the Running Process in the Terminal"
-msgstr "PotwierdÅº: Zabij aktywne procesy w Terminalu"
+msgstr "Potwierdź: Zabij aktywne procesy w Terminalu"
+
+#: porthole/packagebook/depends.py
+#, python-format
+msgid "Using %s"
+msgstr "Używa %s"
+
+#: porthole/packagebook/depends.py
+#, python-format
+msgid "Not Using %s"
+msgstr "Nie używa %s"
+
+#: porthole/packagebook/depends.py
+msgid "Any of:"
+msgstr "Dowolny z:"
+
+#: porthole/packagebook/depends.py
+msgid "All of:"
+msgstr "Wszystkie z:"
+
+#: porthole/packagebook/notebook.py
+msgid "Viewing Dependency of: "
+msgstr "Zależność pakietu: "
+
+#: porthole/packagebook/summary.py
+msgid "Emerge this ebuild"
+msgstr "Zainstaluj tego ebuilda"
+
+#: porthole/packagebook/summary.py
+msgid "Pretend Emerge this ebuild"
+msgstr "Symuluj instalację tego ebuilda"
+
+#: porthole/packagebook/summary.py
+msgid "Sudo Emerge this ebuild"
+msgstr "Sudo Instalacja tego ebuilda"
+
+#: porthole/packagebook/summary.py
+msgid "Unmerge this ebuild"
+msgstr "Odinstaluj ebuilda"
+
+#: porthole/packagebook/summary.py
+msgid "Sudo Unmerge this ebuild"
+msgstr "Sudo deinstalacja ebuilda"
+
+#: porthole/packagebook/summary.py porthole/views/depends.py
+msgid "Advanced Emerge"
+msgstr "Zaawansowane emerge"
+
+#: porthole/packagebook/summary.py
+msgid "Remove this arch from package.keywords"
+msgstr "Usuń tę architekturę z package.keywords"
+
+#: porthole/packagebook/summary.py
+msgid "Remove ebuild keyword from package.keywords"
+msgstr "Usuń słowo kluczowe ebuilda z package.keywords"
+
+#: porthole/packagebook/summary.py
+msgid "Remask this ebuild"
+msgstr "Zamaskuj ponownie ten ebuild"
+
+#: porthole/packagebook/summary.py
+msgid "Show the properties for this ebuild"
+msgstr "Pokaż właściwości tego ebuilda"
+
+#: porthole/packagebook/summary.py
+#, python-format
+msgid "Add %s to package.keywords (for this ebuild only)"
+msgstr "Dodaj %s do package.keywords (dla tego ebuilda)"
+
+#: porthole/packagebook/summary.py
+msgid "Add this arch to package.keywords"
+msgstr "Dodaj tę architekturę do package.keywords"
+
+#: porthole/packagebook/summary.py
+msgid "Add to package.keywords (for this ebuild only)"
+msgstr "Dodaj do package.keywords (tylko dla tego ebuilda)"
+
+#: porthole/packagebook/summary.py
+msgid "Add to package.keywords"
+msgstr "Dodaj do package.keywords"
+
+#: porthole/packagebook/summary.py
+msgid "Mask this ebuild or package"
+msgstr "Zamaskuj ten ebuild lub pakiet"
+
+#: porthole/packagebook/summary.py
+msgid "Unmask this ebuild or package"
+msgstr "Odmaskuj ten ebuild lub pakiet"
+
+#: porthole/packagebook/summary.py
+#, python-format
+msgid "\tSlot %s: "
+msgstr "\tSlot %s: "
+
+#: porthole/packagebook/summary.py
+msgid "\tNone"
+msgstr "\tBrak"
+
+#: porthole/packagebook/summary.py
+msgid "Slot"
+msgstr "Slot"
+
+#: porthole/packagebook/summary.py
+msgid "Overlay"
+msgstr "Nakładka"
+
+#: porthole/packagebook/summary.py
+msgid "Ebuild version no longer supported"
+msgstr "Wersja ebuilda nie jest już wspierana"
+
+#: porthole/packagebook/summary.py
+msgid "Obsolete"
+msgstr "Przestarzały"
+
+#: porthole/packagebook/summary.py
+msgid "IUSE: "
+msgstr "IUSE: "
+
+#: porthole/packagebook/summary.py
+msgid "Use flags settings: "
+msgstr "Ustawienia flag USE: "
+
+#: porthole/packagebook/summary.py
+msgid "Final environment Use flags: "
+msgstr "Końcowe flagi USE środowiska: "
+
+#: porthole/packagebook/summary.py
+msgid "Keywords: "
+msgstr "Keywords:"
+
+#: porthole/packagebook/summary.py
+msgid "License: "
+msgstr "Licencja"
+
+#: porthole/packagebook/summary.py
+msgid "User Configs: "
+msgstr "Konfiguracja użytkownika: "
+
+#: porthole/packagebook/summary.py
+msgid "Long Description: "
+msgstr "Długi opis: "
+
+#: porthole/packagebook/summary.py
+msgid "Installed versions:\n"
+msgstr "Zainstalowana wersja:\n"
+
+#: porthole/packagebook/summary.py
+#, python-format
+msgid "Available versions for %s:\n"
+msgstr "Dostępne wersje dla %s:\n"
+
+#: porthole/packagebook/summary.py
+msgid "Properties for version: "
+msgstr "Właściwości dla wersji: "
+
+#: porthole/plugin.py
+msgid "Enable"
+msgstr "Włącz"
+
+#: porthole/plugin.py
+msgid "Plug-in"
+msgstr "Wtyczka"
+
+#: porthole/plugins/etc-update/__init__.py
+msgid ""
+"Merge the new versions of configuration files in /etc with etc-update, in "
+"the terminal window"
+msgstr ""
+"Scal nowe wersje plików konfiguracyjnych w /etc za pomocą etc-update w oknie "
+"terminala"
+
+#: porthole/plugins/etc-update/__init__.py
+msgid "Update configuration files"
+msgstr "Aktualizuj pliki konfiguracyjne"
+
+#: porthole/readers/upgradeables.py
+msgid "System"
+msgstr "System"
+
+#: porthole/readers/upgradeables.py
+msgid "World"
+msgstr "World"
+
+#: porthole/terminal/constants.py
+msgid "*** process killed ***\n"
+msgstr "*** proces zabity ***\n"
+
+#: porthole/terminal/constants.py
+msgid "*** process completed ***\n"
+msgstr "*** proces zakończony ***\n"
+
+#: porthole/terminal/constants.py
+msgid "Warnings"
+msgstr "Ostrzeżenia"
+
+#: porthole/terminal/constants.py
+msgid "Cautions"
+msgstr "Uwagi"
+
+#: porthole/terminal/constants.py
+msgid "Emerge queue"
+msgstr "Kolejka pakietów do instalacji"
+
+#: porthole/terminal/queue_timer.py
+#, python-format
+msgid "The queue will start at %s."
+msgstr "Kolejka uruchomi się o %s."
+
+#: porthole/terminal/queue_timer.py
+#, python-format
+msgid "The queue will pause at %s."
+msgstr "Kolejka zostanie wstrzymana o %s."
+
+#: porthole/terminal/term_queue.py
+msgid "id"
+msgstr "id"
+
+#: porthole/terminal/term_queue.py
+msgid "Packages to be merged      "
+msgstr "Pakiety do instalacji    "
+
+#: porthole/terminal/term_queue.py
+msgid "Sender"
+msgstr "Nadawca"
+
+#: porthole/terminal/term_queue.py
+msgid ""
+"The package you selected is already in the emerge queue,\n"
+"but it has been killed. Would you like to resume the emerge?"
+msgstr ""
+"Pakiet, który wybrałeś jest już w kolejce do instalacji\n"
+", lecz został usunięty. Wstrzymać instalację?"
+
+#: porthole/terminal/term_queue.py
+msgid "The package you selected is already in the emerge queue!"
+msgstr "Zaznaczony pakiet jest już w kolejce do instalacji"
+
+#: porthole/terminal/term_queue.py
+msgid "Error Adding Package To Queue!"
+msgstr "Błąd przy dodawaniu pakietu do kolejki"
+
+#: porthole/terminal/term_queue.py
+msgid "OK"
+msgstr "OK"
+
+#: porthole/terminal/term_queue.py
+msgid "Execute"
+msgstr "Wykonaj"
+
+#: porthole/terminal/term_queue.py
+msgid "Resume"
+msgstr "Wznów"
+
+#: porthole/terminal/terminal.py
+msgid "Non-DBus"
+msgstr "Bez DBus"
+
+#: porthole/terminal/terminal.py
+msgid "The queue is empty."
+msgstr "Kolejka jest pusta."
+
+#: porthole/terminal/terminal.py
+#, python-format
+msgid "%d command is left in the queue."
+msgid_plural "%d commands are left in the queue."
+msgstr[0] "%d polecenie pozostało w kolejce."
+msgstr[1] "%d polecenia pozostały w kolejce."
+msgstr[2] "%d poleceń pozostało w kolejce."
+
+#: porthole/terminal/terminal.py
+msgid "It is paused."
+msgstr "Jest wstrzymana."
+
+#: porthole/terminal/terminal.py
+msgid "***Log Process Killed!"
+msgstr "***Zabity proces Logów!"
+
+#: porthole/terminal/terminal.py
+msgid "Confirm: Kill the Running Process"
+msgstr "Potwierdź: Zabij aktywny proces"
+
+#: porthole/terminal/terminal.py
+#, python-format
+msgid "*** Log loading complete : %s"
+msgstr "*** Ładowanie Logów zakończone: %s"
+
+#: porthole/terminal/terminal.py
+#, python-format
+msgid "*** Total warnings count for merge = %d \n"
+msgstr "*** Suma ostrzeżeń dla instalacji = %d \n"
+
+#: porthole/terminal/terminal.py
+#, python-format
+msgid "*** Total cautions count for merge = %d \n"
+msgstr "*** Suma uwag dla instalacji = %d \n"
+
+#: porthole/terminal/terminal.py
+msgid ""
+"*** Unfortunately, you don't have enough logged information about the listed "
+"packages to calculate estimated build times accurately.\n"
+msgstr ""
+"*** Niestety nie masz dość informacji w logach by wyliczyć bardziej dokładny "
+"czas kompilacji.\n"
+
+#: porthole/terminal/terminal.py
+#, python-format
+msgid ""
+"*** Based on the build history of these packages on your system, I can "
+"estimate that emerging them usually takes, on average, %(days)d days, "
+"%(hours)d hrs, %(minutes)d mins, and %(seconds)d secs.\n"
+msgstr ""
+"*** Korzystając z logów mogę określić średni czas kompilacji danego pakietu "
+"- %(days)d dni, %(hours)d godzin, %(minutes)d minut i %(seconds)d sekund.\n"
+
+#: porthole/terminal/terminal.py
+msgid ""
+"*** Note: If you have a lot of programs running on your system while "
+"porthole is emerging packages, or if you have changed your hardware since "
+"the last time you built some of these packages, this estimate may be "
+"inaccurate.\n"
+msgstr ""
+"*** Notka: Duże obciążenie systemu przez inne aplikacje może wydłużyć czas "
+"kompilacji.\n"
+
+#: porthole/terminal/terminal.py
+msgid "*** Unknown File Loading error"
+msgstr "*** Nieznany błąd Ładowania Plików"
+
+#: porthole/terminal/terminal.py
+msgid "*** File Loading... Processing..."
+msgstr "*** Ładowanie Plików... "
+
+#: porthole/terminal/terminal.py
+msgid ": Open log File"
+msgstr ": Otwórz plik logów"
+
+#: porthole/terminal/terminal.py
+#, python-format
+msgid "Cannot open file '%(filename)s': %(errmsg)s"
+msgstr "Nie mogę otworzyć pliku  '%(filename)s': %(errmsg)s"
+
+#: porthole/terminal/terminal.py
+#, python-format
+msgid "*** Loading File : %s"
+msgstr "*** Ładuję Plik : %s"
+
+#: porthole/terminal/terminal.py
+#, python-format
+msgid "Cannot back up '%(filename)s' to '%(bak_filename)s': %(errmsg)s"
+msgstr "Nie mogę skopiować '%(filename)s' jako '%(bak_filename)s': %(errmsg)s"
+
+#: porthole/terminal/terminal.py
+#, python-format
+msgid "*** saving file: %s"
+msgstr "*** zapisuję plik: %s"
+
+#: porthole/terminal/terminal.py
+#, python-format
+msgid "Error writing to '%s': %s"
+msgstr "Błąd zapisu do '%s': %s"
+
+#: porthole/terminal/terminal.py
+#, python-format
+msgid ""
+"Can't restore backup file '%(filename)s' to '%(bak_filename)s': %(errmsg)s\n"
+"Backup left as '%(bak_filename)s'"
+msgstr ""
+"Nie mogę przywrócić pliku z kopii '%(filename)s' jako '%(bak_filename)s': "
+"%(errmsg)s\n"
+"Plik kopii zostawiony jako '%(bak_filename)s'"
+
+#: porthole/terminal/terminal.py
+#, python-format
+msgid "*** File saved : %s"
+msgstr "*** Plik zapisany: %s"
+
+#: porthole/terminal/terminal.py
+#, python-format
+msgid "Save log to '%s'?"
+msgstr "Zapisać logi do pliku '%s'?"
+
+#: porthole/terminal/terminal.py
+msgid "Buffer already saved &/or has not been modified: Proceed?"
+msgstr "Bufor jest już zapisany lub nie został zmieniony: kontynuować?"
+
+#: porthole/utils/utils.py
+msgid ""
+"Error reading emerge log file.  Check file permissions, or check for corrupt "
+"log file."
+msgstr ""
+"Błąd odczytu logów emerge. Sprawdź uprawnienia oraz poprawność danych "
+"zawartych w pliku logów"
+
+#: porthole/version.py
+msgid "Copyright (c) 2003 - 2009, 2026"
+msgstr "Copyright (c) 2003 - 2009, 2026"
+
+#: porthole/views/category.py
+msgid "Categories"
+msgstr "Kategorie"
+
+#: porthole/views/category.py
+msgid "# pkgs"
+msgstr "Liczba pakietów"
+
+#: porthole/views/category.py
+msgid "Search History"
+msgstr "Szukaj w Historii"
+
+#: porthole/views/depends.py porthole/views/needed_by.py
+msgid "Package"
+msgstr "Pakiet"
+
+#: porthole/views/depends.py
+msgid "Required USE"
+msgstr "Wymagane USE"
+
+#: porthole/views/depends.py porthole/views/package.py
+msgid "Pretend Emerge"
+msgstr "Symulacja Emerge"
+
+#: porthole/views/depends.py porthole/views/package.py
+msgid "Sudo Emerge"
+msgstr "Sudo Emerge"
+
+#: porthole/views/depends.py porthole/views/package.py
+#, python-format
+msgid "Append with %s to package.keywords"
+msgstr "Dodaj z %s do package.keywords"
+
+#: porthole/views/depends.py
+msgid "Porthole Dependency Viewer"
+msgstr "Przeglądarka zależności Porthole"
+
+#: porthole/views/needed_by.py
+msgid "Running"
+msgstr "Działa"
+
+#: porthole/views/needed_by.py
+msgid "Installing"
+msgstr "Instalowanie"
+
+#: porthole/views/needed_by.py
+msgid "Building"
+msgstr "Kompilowanie"
+
+#: porthole/views/needed_by.py
+msgid "Needed for"
+msgstr "Wymagany dla"
+
+#: porthole/views/needed_by.py
+msgid "Dependency"
+msgstr "Zależność"
+
+#: porthole/views/package.py
+msgid "Unmerge"
+msgstr "Odinstaluj"
+
+#: porthole/views/package.py
+msgid "Sudo Unmerge"
+msgstr "Sudo deinstalacja"
+
+#: porthole/views/package.py
+msgid "De-Select all"
+msgstr "Odznacz wszystkie"
+
+#: porthole/views/package.py
+msgid "Select all"
+msgstr "Zaznacz wszystkie"
+
+#: porthole/views/package.py
+msgid "Packages"
+msgstr "Pakiety"
+
+#: porthole/views/useflags.py
+msgid "Enabled"
+msgstr "Włączona"
+
+#: porthole/views/useflags.py
+msgid "Use flag"
+msgstr "Flaga USE"
+
+#: porthole/views/useflags.py
+msgid "_Save to package.use"
+msgstr "_Zapisz w package.use"
+
+#: porthole/views/useflags.py
+msgid "_Reset"
+msgstr "_Przywróć"
+
+#: porthole/views/useflags.py
+msgid "There are no use flags to change."
+msgstr "Nie ma flag USE, które można zmienić."
+
+#~ msgid "Using "
+#~ msgstr "Używa"
+
+#~ msgid "Not Using "
+#~ msgstr "Nie używa"
+
+#~ msgid "Y"
+#~ msgstr "Y"
+
+#~ msgid "N"
+#~ msgstr "N"
+
+#, python-format
+#~ msgid "Metadata file \"%s\" does not exist."
+#~ msgstr "Plik Metadanych \"%s\" nie istnieje"
+
+#, python-format
+#~ msgid ""
+#~ "This %s has an encoding method unknown to porthole.\n"
+#~ "Please report this to bugs.gentoo.org and porthole's bugtracker"
+#~ msgstr ""
+#~ "Ten %s ma nieznany dla porthole system kodowanie\n"
+#~ " Zgłoś błąd na bugs.gentoo.org i na bugtracku porthole"
+
+#~ msgid ""
+#~ "In order to access all the features of Porthole,\n"
+#~ "please run it with root privileges."
+#~ msgstr ""
+#~ "By mieć dostęp do wszystkich opcji Porthole\n"
+#~ "uruchom program z prawami roota."
 
 #~ msgid "upgradeonly"
 #~ msgstr "upgradeonly"
+
 #~ msgid "A_bout"
 #~ msgstr "O programie"
+
 #~ msgid "C_lear"
-#~ msgstr "WyczyÅÄ"
+#~ msgstr "Wyczyść"
+
 #~ msgid "E_merge Package"
 #~ msgstr "Instaluj Pakiet"
+
 #~ msgid "Main process text"
-#~ msgstr "GÅÃ³wny proces"
+#~ msgstr "Główny proces"
+
 #~ msgid "Open Emerge _Log"
-#~ msgstr "OtwÃ³rz logi emerge"
+#~ msgstr "Otwórz logi emerge"
+
 #~ msgid "Quit"
-#~ msgstr "WyjdÅº"
+#~ msgstr "Wyjdź"
+
 #~ msgid "R_eload Database"
-#~ msgstr "PrzeÅaduj bazÄ"
+#~ msgstr "Przeładuj bazę"
+
 #~ msgid "S_ync Tree"
 #~ msgstr "Synchronizuj Drzewo"
+
 #~ msgid "U_nmerge Package"
 #~ msgstr "Odinstaluj pakiet"
+
 #~ msgid "_Advanced Emerge Package"
 #~ msgstr "Zaawansowane opcje instalacji"
+
 #~ msgid "_Configure Porthole"
 #~ msgstr "Konfiguracja Porthole"
+
 #~ msgid "_Contents"
-#~ msgstr "TreÅÄ"
+#~ msgstr "Treść"
+
 #~ msgid "_Copy"
 #~ msgstr "Kopiuj"
+
 #~ msgid "_Remove"
-#~ msgstr "UsuÅ"
+#~ msgstr "Usuń"
+
 #~ msgid "_Run Custom Command"
 #~ msgstr "Wykonaj Polecenie"
+
 #~ msgid "_Upgrade Packages"
 #~ msgstr "Aktualizuj Pakiety"
+
 #~ msgid "_Upgrades Only"
 #~ msgstr "Tylko aktualizuj"
-

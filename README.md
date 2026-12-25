@@ -1,4 +1,4 @@
-# Porthole 0.8.0
+# Porthole 1.0.0
 
 [![CI](https://github.com/abdonmorales/porthole/actions/workflows/ci.yml/badge.svg)](https://github.com/abdonmorales/porthole/actions/workflows/ci.yml)
 
@@ -8,14 +8,16 @@ Porthole is released under the GPL v2, see [COPYING](COPYING).
 
 Porthole is partially based on an earlier program called gportage, which has been discontinued in favour of Porthole.
 
-## What's New in 0.8.0
+## What's New in 1.0.0
 
-- **Queue timer** -- Set the times to start and to pause the emerge queue
-- **Queue button** -- Start, pause, time and show the queue from the main window
-- **Saved queue** -- Commands that were left in the queue are offered again after Porthole was closed or crashed
-- **Needed by** -- A new tab lists the installed packages that depend on a package
-- **Changelog** -- The tab works again, with the changes from Gentoo's git repository
-- **etc-update plugin** -- Merge new configuration files in the terminal window
+- **Several packages at once** -- Select packages with Ctrl or Shift and emerge or unmerge them with one command
+- **Masked packages** -- Porthole offers to accept the keyword or to unmask a package when you emerge it
+- **Comments** -- Say why when you change a package's keywords, use flags or masks, it is written above the entry
+- **Use flags** -- A new tab to change the use flags of a package
+- **Search filters** -- Find packages by use flag, architecture or status, e.g. `editor use:gtk is:installed`
+- **Testing versions** -- They have a `~` in the package list
+- **Your own commands** -- Use another package manager or a wrapper instead of emerge
+- **Translations** -- German, French, Italian, Polish, Russian and Vietnamese are complete again
 
 For a full history of changes, see [NEWS](NEWS).
 
@@ -49,12 +51,12 @@ echo "local" > /var/db/repos/local/profiles/repo_name
 printf '[local]\nlocation = /var/db/repos/local\n' > /etc/portage/repos.conf/local.conf
 ```
 
-Download `porthole-0.8.0.ebuild` from the [Releases](https://github.com/abdonmorales/porthole/releases) page and add it to the overlay:
+Download `porthole-1.0.0.ebuild` from the [Releases](https://github.com/abdonmorales/porthole/releases) page and add it to the overlay:
 
 ```bash
 mkdir -p /var/db/repos/local/app-portage/porthole
-cp porthole-0.8.0.ebuild /var/db/repos/local/app-portage/porthole/
-ebuild /var/db/repos/local/app-portage/porthole/porthole-0.8.0.ebuild manifest
+cp porthole-1.0.0.ebuild /var/db/repos/local/app-portage/porthole/
+ebuild /var/db/repos/local/app-portage/porthole/porthole-1.0.0.ebuild manifest
 ```
 
 The ebuild has the testing keyword (`~amd64`, `~x86`). On a stable system, accept it for Porthole:
@@ -89,8 +91,8 @@ python -m venv --system-site-packages ~/porthole-venv
 Same as above, with the source tarball from the [Releases](https://github.com/abdonmorales/porthole/releases) page:
 
 ```bash
-tar xzf porthole-0.8.0.tar.gz
-cd porthole-0.8.0
+tar xzf porthole-1.0.0.tar.gz
+cd porthole-1.0.0
 python -m venv --system-site-packages ~/porthole-venv
 ~/porthole-venv/bin/pip install .
 ~/porthole-venv/bin/porthole

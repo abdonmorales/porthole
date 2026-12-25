@@ -337,6 +337,20 @@ def get_masking_reason(ebuild):
         reason += "in file: " + location
     return reason.rstrip("\n")
 
+def get_masking_status(ebuild):
+    """Returns the reasons why the ebuild is masked, an empty list if it is not.
+    'keyword' if it only is in testing, 'no keyword' if it has none for this
+    architecture, 'mask' for package.mask, or else a text from portage"""
+    names = {'~%s keyword' % get_arch(): 'keyword', 'missing keyword': 'no keyword', 'package.mask': 'mask'}
+    # use a copy, the original is locked
+    mysettings = portage.config(clone=settings.settings)
+    try:
+        return [names.get(reason, reason)
+                for reason in portage.getmaskingstatus(ebuild, settings=mysettings, portdb=settings.portdb)]
+    except (KeyError, PortageException) as e:  # there is no such ebuild
+        debug.dprint("PORTAGELIB: get_masking_status(); '%s': %s" % (ebuild, e))
+        return []
+
 def get_size(mycpv):
     """ Returns size of package to fetch. """
     ebuild, tree = settings.portdb.findname2(mycpv)

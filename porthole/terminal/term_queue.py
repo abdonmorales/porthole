@@ -48,6 +48,7 @@ from gettext import gettext as _
 
 from gi.repository import Gdk, GdkPixbuf, GObject, Gtk
 
+from porthole import config
 from porthole.dialogs.simple import SingleButtonDialog, message_dialog
 from porthole.dialogs.timer import ask_times
 from porthole.terminal.constants import (
@@ -595,7 +596,7 @@ class TerminalQueue:
     def resume_skip_first(self, widget):
         """ Resume killed process, skipping first package """
         if self.killed_id:
-            self.change_to_resume(" --skipfirst")
+            self.change_to_resume(config.Prefs.commands.options("skipfirst").rstrip())
         self.start(False)
 
     def set_btn_menus( self ):

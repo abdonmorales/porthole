@@ -37,6 +37,7 @@ from porthole.utils.dispatcher import Dispatcher
 from porthole.utils.glade import load_glade
 from porthole.views.depends import DependsView
 from porthole.views.needed_by import NeededByView
+from porthole.views.useflags import UseFlagsView
 
 
 class PackageNotebook:
@@ -64,6 +65,9 @@ class PackageNotebook:
         # setup the list of packages that need this one
         self.needed_by_view = NeededByView(self.callbacks["action_callback"])
         self.wtree.get_object("needed_by_scrolled_window").add(self.needed_by_view)
+        # setup the use flags tab
+        self.use_flags_view = UseFlagsView(self.use_flags_changed)
+        self.wtree.get_object("use_flags_box").pack_start(self.use_flags_view, True, True, 0)
         self.notebook.connect("switch-page", self.notebook_changed)
         self.reset_tabs()
 
@@ -76,11 +80,17 @@ class PackageNotebook:
         if self.dep_window["window"] != None and self.dep_window["notebook"] != None:
             self.dep_window["notebook"].set_new_parent(package.full_name)
 
+    def use_flags_changed(self):
+        """the use flags were saved, load everything that depends on them again"""
+        if self.package:
+            self.package.update_info()
+            self.set_package(self.package)
+
     def reset_tabs(self):
         """set notebook tabs to load new package info"""
         self.loaded = {"deps": False, "changelog": False, "installed": False, "ebuild": False,
-                       "needed_by": False}
-        self.loaded_version= {"ebuild" : None, "installed": None, "deps": None}
+                       "needed_by": False, "use_flags": False}
+        self.loaded_version= {"ebuild" : None, "installed": None, "deps": None, "use_flags": None}
 
     def notebook_changed(self, widget, pointer, index):
         """Catch when the user changes the notebook"""
@@ -117,6 +127,11 @@ class PackageNotebook:
             if not self.loaded["needed_by"]:
                 self.needed_by_view.fill(package)
                 self.loaded["needed_by"] = True
+        elif index == 6:
+            if not self.loaded["use_flags"] or self.loaded_version["use_flags"] != self.summary.ebuild:
+                self.use_flags_view.fill(package, self.summary.ebuild)
+                self.loaded["use_flags"] = True
+                self.loaded_version["use_flags"] = self.summary.ebuild
         else:
             for i in self.plugin_package_tabs:
                 #Search through the plugins dictionary and select the correct one.
@@ -131,6 +146,7 @@ class PackageNotebook:
         self.deps_view.clear()
         self.changelog.clear()
         self.needed_by_view.clear()
+        self.use_flags_view.clear()
         self.installed_files.set_text('')
         self.ebuild.set_text('')
 

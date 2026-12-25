@@ -520,7 +520,10 @@
                 <property name="visible">True</property>
                 <property name="sensitive">False</property>
                 <property name="can_focus">True</property>
+                <property name="secondary_icon_name">pan-down-symbolic</property>
+                <property name="secondary_icon_tooltip_text" translatable="yes">Search by use flag, architecture or status</property>
                 <signal name="activate" handler="on_search_entry_activate"/>
+                <signal name="icon-press" handler="on_search_entry_icon"/>
               </object>
               <packing>
                 <property name="expand">True</property>
@@ -763,6 +766,24 @@
                   </object>
                   <packing>
                     <property name="position">5</property>
+                    <property name="tab_fill">False</property>
+                  </packing>
+                </child>
+                <child>
+                  <object class="GtkBox" id="use_flags_box">
+                    <property name="visible">True</property>
+                    <property name="orientation">vertical</property>
+                  </object>
+                  <packing>
+                    <property name="position">6</property>
+                  </packing>
+                </child>
+                <child type="tab">
+                  <object class="GtkLabel" id="label_use_flags">
+                    <property name="label" translatable="yes">Use flags</property>
+                  </object>
+                  <packing>
+                    <property name="position">6</property>
                     <property name="tab_fill">False</property>
                   </packing>
                 </child>

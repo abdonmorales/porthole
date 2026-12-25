@@ -1,18 +1,16 @@
 #!/bin/sh
-# Helper script to compile the i18n/messages.pot file.
-# Requires sys-devel/gettext and dev-util/intltool.
+# Helper script to update i18n/messages.pot and the translations.
+# Requires sys-devel/gettext.
 #
 # Copyright 2005 - 2008  Tommy Iorns, Brian Dolbec
 #
-cd ..
-intltool-extract --type="gettext/glade" porthole/glade/porthole.glade
-intltool-extract --type="gettext/glade" porthole/glade/advemerge.glade
-intltool-extract --type="gettext/glade" porthole/glade/config.glade
-intltool-extract --type="gettext/glade" porthole/glade/about.glade
+cd "$(dirname "$0")/.." || exit 1
 
-# translatable strings in .glade files extracted to .h files
-xgettext -k_ -kN_ -o porthole/i18n/messages.pot porthole/glade/*.h
-xgettext -k_ -kN_ -j -o porthole/i18n/messages.pot $(find -name "*.py")
+find porthole -name "*.py" -o -name "*.glade" | LC_ALL=C sort |
+    xgettext --files-from=- --from-code=UTF-8 --add-comments=xgettext: --add-location=file --package-name=porthole \
+        -o porthole/i18n/messages.pot || exit 1
 
-
-# all python files and .h files placed in i18n/messages.pot
+for ITEM in porthole/i18n/*.po; do
+    msgmerge --quiet --update --backup=none --add-location=file "$ITEM" porthole/i18n/messages.pot
+    msgfmt --check --statistics -o /dev/null "$ITEM"
+done

@@ -146,6 +146,34 @@ def change_flags(line, add, remove):
         return None
     return ' '.join([atom] + flags) + ('  ' + sep + comment if sep else '')
 
+def add_entries(lines, entries, comment):
+    """ append the entries to the lines. A comment belongs to all the entries
+        until the next empty line, portage shows it as the reason of a mask """
+    block = []
+    for line in reversed(lines):
+        if line is not None:
+            if not line.strip():
+                break
+            block.append(line)
+    if block and (comment or any(line.startswith('#') for line in block)):
+        lines.append('')
+    if comment:
+        lines.append('# ' + comment)
+    lines.extend(entries)
+
+def remove_entry(lines, number):
+    """ remove a line, and the comment above it if that is only about this line """
+    lines[number] = None
+    start = number
+    while start > 0 and (lines[start - 1] or '').startswith('#'):
+        start -= 1
+    before = (lines[start - 1] or '') if start else ''
+    after = (lines[number + 1] or '') if number + 1 < len(lines) else ''
+    if number - start == 1 and before == '' and after == '':
+        lines[start] = None
+        if start:
+            lines[start - 1] = None
+
 def set_user_config(filename, name='', ebuild='', comment='', add=(), remove=()):
     """
     Adds <name> or <ebuild> to <filename> with flags <add>.
@@ -164,6 +192,7 @@ def set_user_config(filename, name='', ebuild='', comment='', add=(), remove=())
         if re.search(r'[\s#"\'\\$`]', item):
             print("SET_CONFIG: illegal value '%s'" % item, file=sys.stderr)
             return False
+    comment = ' '.join(comment.split())
     atom = name or ebuild
     lines = get_configlines(filename)
 
@@ -175,9 +204,13 @@ def set_user_config(filename, name='', ebuild='', comment='', add=(), remove=())
             if not words or words[0] != atom:
                 continue
             if atom in remove:
-                lines[number] = None
+                remove_entry(lines, number)
             elif not found:
                 lines[number] = change_flags(line, add, remove)
+                if lines[number] is None:
+                    remove_entry(lines, number)
+                elif comment:
+                    lines[number] = '# ' + comment + '\n' + lines[number]
             else:  # the flags were added to the first line
                 lines[number] = change_flags(line, (), [*add, *remove])
             found = True
@@ -186,9 +219,7 @@ def set_user_config(filename, name='', ebuild='', comment='', add=(), remove=())
     if atom:
         found = change(atom)
         if not found and add:
-            if comment:
-                lines.append('# ' + ' '.join(comment.split()))
-            lines.append(change_flags(atom, add, ()))
+            add_entries(lines, [change_flags(atom, add, ())], comment)
         elif not found and ebuild:
             # Probably tried to modify by ebuild but was listed by package.
             # Do a pass with the package name just in case
@@ -198,12 +229,11 @@ def set_user_config(filename, name='', ebuild='', comment='', add=(), remove=())
         for number, line in enumerate(lines):
             words = line.split()
             if words and words[0] in remove:
-                lines[number] = None
+                remove_entry(lines, number)
         present = {line.split()[0] for line in lines if line and line.split()}
         new = [item for item in add if item not in present]
-        if new and comment:
-            lines.append('# ' + ' '.join(comment.split()))
-        lines += new
+        if new:
+            add_entries(lines, new, comment)
     write_file(filename, ''.join(line + '\n' for line in lines if line is not None))
     return True
 

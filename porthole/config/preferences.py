@@ -26,7 +26,9 @@ import os
 import sys
 from gettext import gettext as _
 
+from porthole import config
 from porthole._xml.xmlmgr import XMLManager, XMLManagerError
+from porthole.config.commands import SYSTEM_FILE, Commands
 from porthole.utils import debug
 from porthole.utils.utils import can_gksu, get_user_home_dir
 from porthole.version import version
@@ -67,15 +69,8 @@ class EmergeOptions(OptionsClass):
 
     def get_string(self):
         """ Return currently set options in a string """
-        opt_string = ' '
-        if self.pretend:   opt_string += '--pretend '
-        if self.fetch:     opt_string += '--fetchonly '
-        if self.verbose:   opt_string += '--verbose '
-        if self.update: opt_string += '--update '
-        if self.nospinner: opt_string += '--nospinner '
-        if self.noreplace: opt_string += '--noreplace '
-        if self.oneshot: opt_string += '--oneshot '
-        return opt_string
+        names = ['pretend', 'fetch', 'verbose', 'update', 'nospinner', 'noreplace', 'oneshot']
+        return config.Prefs.commands.options(*[name for name in names if getattr(self, name)])
 
 class PortholePreferences:
     """ Holds all of Porthole's user configurable preferences """
@@ -87,6 +82,8 @@ class PortholePreferences:
         self.__PFILE = home + "/.porthole/prefs.xml"
         # the commands that are left in the terminal queue
         self.QUEUE_FILE = home + "/.porthole/queue.json"
+        # the names of the package manager's commands and options
+        self.commands = Commands(SYSTEM_FILE, home + "/.porthole/commands.conf")
 
         # check if directory exists, if not create it
         if not os.access(home + "/.porthole", os.F_OK):
@@ -352,6 +349,10 @@ class PortholePreferences:
 
         self.globals.Sync_methods = [['emerge --sync', _('Sync')],
                                      ['emerge-webrsync', _('WebRsync')]]
+        if self.commands.sync:
+            self.globals.Sync_methods = self.commands.sync
+            if self.globals.Sync not in [method[0] for method in self.commands.sync]:
+                self.globals.Sync = self.commands.sync[0][0]
 
         # fix sync_label if translation changed
         for method in self.globals.Sync_methods:

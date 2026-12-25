@@ -146,6 +146,8 @@ class PackageView(CommonTreeView):
         # set the view
         self.set_view(PACKAGES) # default view
 
+        # to emerge several packages at once
+        self.get_selection().set_mode(Gtk.SelectionMode.MULTIPLE)
         # connect to clicked event
         self.connect("cursor_changed", self._clicked)
         self.connect("button_press_event", self.on_button_press)
@@ -293,7 +295,25 @@ class PackageView(CommonTreeView):
             path, col, cellx, celly = pathinfo
             debug.dprint("VIEWS: pathinfo = %s" %str(pathinfo))
             #treeview.set_cursor(path, col, MODEL_ITEM["name"]) # Note: sets off _clicked again
+            selection = treeview.get_selection()
+            if self.dopopup and selection.count_selected_rows() > 1 and selection.path_is_selected(path):
+                # the default is to select only this row
+                self.dopopup = False
+                self.show_group_popup()
+                return True
         return False
+
+    def show_group_popup(self):
+        """ Show the menu for several selected packages """
+        packages = self.get_selected_packages()
+        installed = any(package.get_installed() for package in packages)
+        root = utils.is_root()
+        show = {"emerge": root, "sudo-emerge": not root and utils.can_sudo(), "pretend-emerge": True,
+                "unmerge": root and installed, "sudo-unmerge": not root and utils.can_sudo() and installed,
+                "add-keyword": False}
+        for name, visible in show.items():
+            self.popup_menuitems[name].set_visible(visible)
+        self.popup_menu.popup_at_pointer(self.event)
 
     def on_toggled(self, widget, path):
         self.toggle = path
@@ -308,7 +328,7 @@ class PackageView(CommonTreeView):
         def callback():
             package.update_info()
             self.mainwindow_callback("refresh", {'caller': 'VIEWS: Package view add_keyword()'})
-        db.userconfigs.set_user_config('KEYWORDS', name=package.full_name, add=arch, callback=callback)
+        db.userconfigs.ask_and_set('KEYWORDS', self.get_toplevel(), name=package.full_name, add=arch, callback=callback)
 
     def emerge(self, widget, pretend=None, sudo=None):
         emergestring = ['emerge']
@@ -316,13 +336,13 @@ class PackageView(CommonTreeView):
             emergestring.append('pretend')
         if sudo:
             emergestring.append('sudo')
-        self.mainwindow_callback(emergestring, {'full_name': self._last_selected, 'caller': 'VIEWS: Package view emerge()'})
+        self.mainwindow_callback(emergestring, {'packages': self.get_selected_packages(), 'caller': 'VIEWS: Package view emerge()'})
 
     def unmerge(self, widget, sudo=None):
         if sudo:
-            self.mainwindow_callback(["unmerge", "sudo"], {'full_name': self._last_selected, 'caller': 'VIEWS: Package view unmerge()'})
+            self.mainwindow_callback(["unmerge", "sudo"], {'packages': self.get_selected_packages(), 'caller': 'VIEWS: Package view unmerge()'})
         else:
-            self.mainwindow_callback(["unmerge"], {'full_name': self._last_selected, 'caller': 'VIEWS: Package view unmerge()'})
+            self.mainwindow_callback(["unmerge"], {'packages': self.get_selected_packages(), 'caller': 'VIEWS: Package view unmerge()'})
 
     def _clicked(self, treeview, *args):
         """ Handles treeview clicks """
@@ -476,11 +496,12 @@ class PackageView(CommonTreeView):
             model.set_value(iter, MODEL_ITEM["text_colour"], config.Prefs.views.upgradable_fg)
         elif upgradable == -1: # portage wants to downgrade
             model.set_value(iter, MODEL_ITEM["text_colour"], config.Prefs.views.downgradable_fg)
-        model.set_value(iter, MODEL_ITEM["installed"], portage_lib.get_version(package.get_latest_installed()))
+        installed = package.get_latest_installed()
+        model.set_value(iter, MODEL_ITEM["installed"], self.mark_testing(package, installed))
         best_ebuild = package.get_best_dep_ebuild()
         latest_ebuild = package.get_latest_ebuild(include_masked = False)
         if best_ebuild:
-            recommended = portage_lib.get_version(best_ebuild) #  recommended by portage
+            recommended = self.mark_testing(package, best_ebuild) #  recommended by portage
         elif latest_ebuild:
             recommended = "(" + portage_lib.get_version(latest_ebuild) + ")" # latest
         else:
@@ -488,6 +509,22 @@ class PackageView(CommonTreeView):
         model.set_value(iter, MODEL_ITEM["recommended"], recommended)
         model.set_value(iter, MODEL_ITEM["description"], package.get_properties().description)
         model.set_value(iter, MODEL_ITEM["size"], package.get_size())
+
+    def mark_testing(self, package, ebuild):
+        """ Return the version, with a ~ in front if it is in testing on this architecture """
+        version = portage_lib.get_version(ebuild)
+        arch = portage_lib.get_arch()
+        if version:
+            keywords = package.get_properties(ebuild).get_keywords()
+            if arch not in keywords and '~' + arch in keywords:
+                return '~' + version
+        return version
+
+    def get_selected_packages(self):
+        """ Return a list of all selected packages """
+        model, paths = self.get_selection().get_selected_rows()
+        packages = [model[path][MODEL_ITEM["package"]] for path in paths]
+        return [package for package in packages if package and package.full_name != _("None")]
 
     def deselect_all(self, widget):
         """upgrades view deselect all packages callback"""

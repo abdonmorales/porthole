@@ -90,3 +90,28 @@ def test_run_as_script(portage_config):
     assert body(path) == ["app-editors/nano -nls debug"]
     options = set_config.command_options(file="/etc/passwd", name="a/b", add=["c"])
     assert subprocess.run(command + options, capture_output=True, timeout=30).returncode == 1
+
+
+def test_new_comment(portage_config):
+    path = portage_config / "package.mask"
+    path.write_text("# mine\n=a/a-1\n")
+    set_config.set_user_config(str(path), add=["=a/b-1"], comment="breaks\nmy app")
+    set_config.set_user_config(str(path), add=["=a/c-1"])
+    # portage uses the lines above an atom, up to an empty one, as the reason
+    assert path.read_text() == "# mine\n=a/a-1\n\n# breaks my app\n=a/b-1\n\n=a/c-1\n"
+    set_config.set_user_config(str(path), remove=["=a/b-1"])
+    assert path.read_text() == "# mine\n=a/a-1\n\n=a/c-1\n"
+
+
+def test_comment_for_an_existing_entry(portage_config):
+    path = portage_config / "package.use"
+    path.write_text("a/a x\na/b y\n")
+    set_config.set_user_config(str(path), name="a/b", add=["z"], comment="needed")
+    assert path.read_text() == "a/a x\n# needed\na/b y z\n"
+
+
+def test_shared_comment_is_kept(portage_config):
+    path = portage_config / "package.mask"
+    path.write_text("# both\n=a/a-1\n=a/b-1\n")
+    set_config.set_user_config(str(path), remove=["=a/a-1"])
+    assert path.read_text() == "# both\n=a/b-1\n"

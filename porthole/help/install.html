@@ -34,6 +34,19 @@ with any dependencies it has that aren't already installed.</p>
 click "Emerge". Alternatively, entering "gimp" into Porthole's search
 bar would find all packages with "gimp" in the name, and automatically
 select the one named only "gimp" for you.</p>
+<p>To install several packages with one command, select them in the package
+list while you hold the Ctrl or Shift key, then click "Emerge".</p>
+<h2>Masked Packages</h2>
+<p>If you emerge a package that is masked, Porthole tells you why and shows the
+change in /etc/portage that is needed to install it. You can add a comment, for
+example to remember why you wanted it, and accept the change or cancel. Porthole
+does this for the packages that you selected, not for their dependencies. It does
+not accept licenses for you.</p>
+<h2>Changing Use Flags</h2>
+<p>The "Use flags" tab below the package list has the use flags of the selected
+package. Check the ones that you want, then click "Save to package.use". To only
+change them for one time, use the <a href="advemerge.html">Advanced Emerge</a>
+dialog instead.</p>
 <h2>Accepting Keywords</h2>
 <p>Occasionally you may decide that you absolutely have to have the
 latest version of a package and you don't care if this particular

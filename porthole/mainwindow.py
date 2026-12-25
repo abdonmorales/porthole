@@ -35,8 +35,11 @@ from gi.repository import Gdk, GLib, Gtk
 from porthole import backends, config, db
 from porthole.advancedemerge.advemerge import AdvancedEmergeDialog
 from porthole.backends.utilities import get_sync_info
+from porthole.db.masked import KEYWORD, MASK, NO_KEYWORD, find_change
+from porthole.db.user_configs import CONFIG_FILES, CONFIG_TYPES
 from porthole.dialogs.about import AboutDialog
 from porthole.dialogs.command import RunDialog
+from porthole.dialogs.comment import ask_comment
 from porthole.dialogs.configure import ConfigDialog
 from porthole.dialogs.simple import SingleButtonDialog, YesNoDialog, message_dialog
 from porthole.loaders.loaders import load_help_page
@@ -67,6 +70,10 @@ INDEX_TYPES = ["All", "Installed", "Search", "Upgradable", "Deprecated", "Sets"]
 GROUP_SELECTABLE = [SHOW_UPGRADE, SHOW_DEPRECATED , SHOW_SETS]
 ON = True
 OFF = False
+# why an ebuild is masked
+MASK_REASONS = {KEYWORD: _("It is still in testing (~%s)."),
+                NO_KEYWORD: _("It has no keyword for %s, so nobody has tested it there."),
+                MASK: _("It is in package.mask:")}
 # create the translated reader type names
 READER_NAMES = {"Deprecated": _("Deprecated"), "Sets": _("Sets"), "Upgradable": _("Upgradable")}
 
@@ -96,6 +103,7 @@ class MainWindow:
             "on_upgrade_packages" : self.upgrade_packages,
             "on_package_search" : self.package_search,
             "on_search_entry_activate": self.package_search,
+            "on_search_entry_icon": self.show_search_menu,
             "on_help_contents" : self.help_contents,
             "on_about" : self.about,
             "view_filter_changed" : self.view_filter_changed,
@@ -255,6 +263,7 @@ class MainWindow:
         # set notebook tabs to load new package info
         self.packagebook.reset_tabs()
         self.reader_running = False
+        self.search_thread = None
         self.reader = None
         self.reload = False
         self.upgrade_view = False
@@ -334,12 +343,23 @@ class MainWindow:
             self.refresh()
             return True
         elif "emerge" in action:
-            command = "emerge"
+            command = config.Prefs.commands.emerge
         elif "unmerge" in action:
-            command = "emerge --unmerge"
+            command = config.Prefs.commands.unmerge
         else:
             debug.dprint("MAINWINDOW: action_callback(): unknown action '%s'" % str(action))
             return False
+        if arg.get('packages'):
+            old_pretend_value = config.Prefs.emerge.pretend
+            config.Prefs.emerge.pretend = "pretend" in action
+            try:
+                if "emerge" in action:
+                    self.emerge_packages(arg['packages'], "sudo" in action)
+                else:
+                    self.unmerge_packages(arg['packages'], "sudo" in action)
+            finally:
+                config.Prefs.emerge.pretend = old_pretend_value
+            return True
         if "sudo" in action:
             command = utils.root_prefix() + command
         if "ebuild" in arg:
@@ -359,9 +379,15 @@ class MainWindow:
             options = config.Prefs.emerge.get_string()
             if "emerge" in action and "ebuild" not in arg:
                 options = self.emerge_options(db.db.get_package(full_name))
-            self.setup_command(portage_lib.get_name(full_name), command + options + atom)
+            command += options + atom
         finally:
             config.Prefs.emerge.pretend = old_pretend_value
+        def run():
+            self.setup_command(portage_lib.get_name(full_name), command)
+        if "emerge" in action and "pretend" not in action:
+            self.accept_masked([(db.db.get_package(full_name), arg.get('ebuild'))], run)
+        else:
+            run()
         return True
 
     def check_for_root(self, *args):
@@ -558,21 +584,81 @@ class MainWindow:
 
     def emerge_btn(self, widget, sudo=False):
         """callback for the emerge toolbutton and menu entries"""
-        package = utils.get_treeview_selection(self.package_view, 2)
-        self.emerge_package(package, sudo)
+        self.emerge_packages(self.package_view.get_selected_packages(), sudo)
 
-    def emerge_options(self, package):
-        """return the string with the emerge options for the package"""
+    def emerge_options(self, *packages):
+        """return the string with the emerge options for the packages"""
         options = config.Prefs.emerge.get_string()
-        if "--noreplace " in options and "--update " not in options and package and package.is_upgradable():
+        if (config.Prefs.emerge.noreplace and not config.Prefs.emerge.update
+                and any(package and package.is_upgradable() for package in packages)):
             # --noreplace alone skips a package if any version of it is installed
-            options += "--update "
+            options += config.Prefs.commands.options("update")[1:]
+        if len(packages) > 1:
+            # the others do not have to wait until an error is solved
+            options += config.Prefs.commands.options("keep_going")[1:]
         return options
 
-    def emerge_package(self, package, sudo=False):
-        """Emerge the package."""
-        command = "emerge" + self.emerge_options(package) + package.full_name
-        self.setup_command(package.get_name(), self.add_root_prefix(command, sudo))
+    def emerge_packages(self, packages, sudo=False):
+        """Emerge the packages with one command."""
+        if not packages:
+            return
+        command = (config.Prefs.commands.emerge + self.emerge_options(*packages)
+                   + " ".join(package.full_name for package in packages))
+        command = self.add_root_prefix(command, sudo)
+        def run():
+            self.setup_command(self.command_name(packages), command)
+        if config.Prefs.emerge.pretend:
+            run()
+        else:
+            self.accept_masked([(package, None) for package in packages], run)
+
+    def command_name(self, packages):
+        """return the name to show in the queue for a command with these packages"""
+        return ", ".join(package.get_name() for package in packages)
+
+    def accept_masked(self, items, callback):
+        """offer to unmask the masked ones of the (package, ebuild) items, ebuild can
+        be None. Calls callback when they are not masked, or if porthole can't do that"""
+        if not (self.is_root or utils.can_gksu()):
+            callback()
+            return
+        configs = []
+        changed = []
+        for package, ebuild in items:
+            change = find_change(package, ebuild) if package else None
+            if not change:
+                continue
+            reasons = [MASK_REASONS[reason] % portage_lib.get_arch() if "%s" in MASK_REASONS[reason]
+                       else MASK_REASONS[reason] for reason in change.reasons]
+            if MASK in change.reasons:
+                reasons.append(portage_lib.get_masking_reason(change.ebuild))
+            message = _("%s is masked:") % change.ebuild + "\n\n" + "\n".join(reasons) + "\n\n"
+            message += _("Do you want to add this to your configuration and emerge it?") + "\n"
+            for mytype, args in change.configs:
+                message += "\n" + CONFIG_FILES[CONFIG_TYPES.index(mytype)] + ":  " + " ".join(
+                    ([args.get("name") or args.get("ebuild")] if len(args) > 1 else []) + args["add"])
+            comment = ask_comment(self.mainwindow, message, _("_Accept and emerge"))
+            if comment is None:
+                return
+            configs += [(mytype, dict(args, comment=comment)) for mytype, args in change.configs]
+            changed.append((package, change.ebuild))
+
+        def next_change():
+            if configs:
+                # portage has to know about the last change before the next one
+                mytype, args = configs.pop(0)
+                db.userconfigs.set_user_config(mytype, callback=next_change, **args)
+                return
+            for package, ebuild in changed:
+                package.update_info()
+                if portage_lib.get_masking_status(ebuild):
+                    message_dialog(self.mainwindow, Gtk.MessageType.ERROR, Gtk.ButtonsType.OK,
+                                   _("%s is still masked, the configuration was not changed.") % ebuild)
+                    return
+            if changed:
+                self.refresh()
+            callback()
+        next_change()
 
     def adv_emerge_btn(self, widget):
         """Advanced emerge of the currently selected package."""
@@ -631,13 +717,16 @@ class MainWindow:
     def unmerge_btn(self, widget, sudo=False):
         """callback for the Unmerge button and menu entry to
         unmerge the currently selected package."""
-        package = utils.get_treeview_selection(self.package_view, 2)
-        self.unmerge_package(package, sudo)
+        self.unmerge_packages(self.package_view.get_selected_packages(), sudo)
 
-    def unmerge_package(self, package, sudo=False):
-        """Unmerge the package."""
-        command = "emerge --unmerge" + config.Prefs.emerge.get_string() + package.full_name
-        self.setup_command(package.get_name(), self.add_root_prefix(command, sudo))
+    def unmerge_packages(self, packages, sudo=False):
+        """Unmerge the packages that are installed with one command."""
+        packages = [package for package in packages if package.get_installed()]
+        if not packages:
+            return
+        command = (config.Prefs.commands.unmerge + config.Prefs.emerge.get_string()
+                   + " ".join(package.full_name for package in packages))
+        self.setup_command(self.command_name(packages), self.add_root_prefix(command, sudo))
 
     def sync_tree(self, *widget):
         """Sync the portage tree and reload it when done."""
@@ -713,12 +802,17 @@ class MainWindow:
                 # display not root dialog and return.
                 self.check_for_root()
                 return
-            for key in self.keyorder:
-                options = self.emerge_options(self.packages_list[key])
-                if not self.packages_list[key].in_world and "--oneshot" not in options:
-                    debug.dprint("MAINWINDOW: upgrade_packages(); dependancy selected: " + key)
-                    options += "--oneshot "
-                if not self.setup_command(key, self.add_root_prefix("emerge" + options + key)): #use the full name
+            selected = [self.packages_list[key] for key in self.keyorder]
+            # do not add the dependencies to the world file
+            for in_world in (True, False):
+                packages = [package for package in selected if package.in_world == in_world]
+                if not packages:
+                    continue
+                options = self.emerge_options(*packages)
+                if not in_world and not config.Prefs.emerge.oneshot:
+                    options += config.Prefs.commands.options("oneshot")[1:]
+                command = config.Prefs.commands.emerge + options + " ".join(package.full_name for package in packages)
+                if not self.setup_command(self.command_name(packages), self.add_root_prefix(command)):
                     return
         else:
             debug.dprint("MAIN: Upgrades not loaded; upgrade world?")
@@ -742,7 +836,8 @@ class MainWindow:
         """ Get and parse user's response """
         if response == 0: # Yes was selected; upgrade all
             self.setup_command('world', self.add_root_prefix(
-                "emerge --update" + config.Prefs.emerge.get_string() + '@world'))
+                config.Prefs.commands.emerge + config.Prefs.commands.options("update").rstrip()
+                + config.Prefs.emerge.get_string() + config.Prefs.commands.world))
         else:
             # load the upgrades view to select which packages
             self.widget["view_filter"].set_active(SHOW_UPGRADE)
@@ -800,11 +895,48 @@ class MainWindow:
                 self.set_statusbar2(_("Searching descriptions for %s") % tmp_search_term)
             else:
                 self.set_statusbar2(_("Searching for %s") % tmp_search_term)
+            if self.search_thread:
+                self.search_thread.please_die()
             # call the thread
             self.search_thread = SearchReader(db.db.list, config.Prefs.main.search_desc, tmp_search_term, db.db.descriptions)
             self.search_thread.callback = Dispatcher(self.search_done, self.search_thread)
             self.search_thread.start()
+            # the filters can take a while when they are used for all packages
+            GLib.timeout_add(500, self.show_search_progress, self.search_thread)
 
+    def show_search_progress(self, search_thread):
+        """show how much of the packages are searched, until the search is done"""
+        if search_thread is not self.search_thread:
+            return False
+        self.set_statusbar2(_("Searching for %(term)s: %(percent)d%%") % {
+            'term': search_thread.tmp_search_term, 'percent': 100 * search_thread.count // len(search_thread.db_list)})
+        return True
+
+    def show_search_menu(self, entry, position, event):
+        """show the filters that can be used in the search entry"""
+        menu = Gtk.Menu()
+        for label, text in [
+            (_("With a use flag"), "use:"),
+            (_("Available for an architecture"), "arch:~" + portage_lib.get_arch()),
+            (_("Installed"), "is:installed"),
+            (_("Stable"), "is:stable"),
+            (_("Testing"), "is:testing"),
+            (_("Masked"), "is:masked"),
+        ]:
+            item = Gtk.MenuItem(label="%s   (%s)" % (label, text))
+            item.connect("activate", self.add_search_filter, entry, text)
+            menu.append(item)
+        menu.show_all()
+        menu.attach_to_widget(entry)
+        menu.popup_at_widget(entry, Gdk.Gravity.SOUTH_EAST, Gdk.Gravity.NORTH_EAST, event)
+        self.search_menu = menu
+
+    def add_search_filter(self, menuitem, entry, text):
+        """add the text to the search entry"""
+        old = entry.get_text().strip()
+        entry.set_text((old + " " if old else "") + text)
+        entry.grab_focus()
+        entry.set_position(-1)
 
     # start of search callback
     def search_done( self, search_thread ):
@@ -812,6 +944,7 @@ class MainWindow:
             search_thread.join()
             if search_thread is not self.search_thread: # a new search was started
                 return
+            self.search_thread = None
             package_list = search_thread.package_list
             count = search_thread.pkg_count
             search_term = search_thread.search_term

@@ -1,4 +1,30 @@
 
+1.0.0:
+    * Select several packages with Ctrl or Shift to emerge or unmerge them with one command.
+      Upgrading the selected packages also uses one command for the packages in world and one for
+      the dependencies, instead of one for each package.
+
+    * When you emerge a masked package Porthole shows why it is masked, and offers to accept its
+      keyword or to unmask it.
+
+    * You can add a comment when you change the keywords, use flags or masks of a package.  It is
+      written above the entry, and Portage shows it as the reason for a mask.
+
+    * New "Use flags" tab to change the use flags of the selected package.
+
+    * Search for packages with a use flag (use:gtk), for an architecture (arch:~arm64) or by
+      status (is:installed, is:stable, is:testing and is:masked).  The arrow in the search entry
+      has a menu with them.
+
+    * Testing versions have a ~ in the package list.
+
+    * The commands and options that Porthole runs can be changed in ~/.porthole/commands.conf or
+      /etc/porthole/commands.conf, to use a wrapper or another package manager.
+
+    * A new search stops the last one if that is still running.
+
+    * The German, French, Italian, Polish, Russian and Vietnamese translations are complete.
+
 0.8.0:
     * The timer of the terminal queue works.  It starts the queue and pauses it again at the times
       that you set.
