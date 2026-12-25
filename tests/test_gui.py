@@ -538,7 +538,7 @@ def test_accept_masked(window, sent, monkeypatch, accept):
     wait_for(lambda: not window.reader_running)
 
 
-def test_masked_versions():
+def test_masked_versions(prefs):
     from types import SimpleNamespace
 
     from porthole.backends import portage_lib
