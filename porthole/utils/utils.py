@@ -207,7 +207,7 @@ def estimate(package_name, log_file_name="/var/log/emerge.log"):
 
         When unable to determine an average, the function returns None. """
     # e.g. "1600000000:  >>> emerge (1 of 2) sys-libs/zlib-1.3 to /"
-    pattern = re.compile(r"^(\d+):\s+(>>>|::: completed) emerge \(\d+ of \d+\) ([^/\s]+/%s-\d\S*)"
+    pattern = re.compile(r"^(\d{1,10}):\s+(>>>|::: completed) emerge \(\d+ of \d+\) ([^/\s]+/%s-\d\S*)"
                          % re.escape(package_name))
     started = {}  # start time of the merges that have not finished yet
     durations = []

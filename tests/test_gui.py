@@ -201,7 +201,7 @@ def test_password_that_is_too_late(window, monkeypatch):
         waiting.clear()
         return "secret"
 
-    monkeypatch.setattr(process_reader, "asks_for_password", lambda process, fd: bool(waiting))
+    monkeypatch.setattr(process_reader, "asks_for_password", lambda *args: bool(waiting))
     monkeypatch.setattr(terminal, "ask_password", ask_password)
     output = run_and_wait(window, "bash -c 'printf \"sudo\\nPassword: \"; read -t 2 x; echo got $x'")
     window.process_manager.window.hide()
@@ -220,6 +220,68 @@ def test_window_stays_usable_with_a_lot_of_output(window):
     window.process_manager.window.hide()
     assert "40000" in output
     assert max(b - a for a, b in zip(ticks, ticks[1:], strict=False)) < 5
+
+
+def test_output_that_takes_long_to_show(window, monkeypatch):
+    """it is added in small parts, but all of it before the command is done"""
+    from porthole.terminal import terminal
+
+    monkeypatch.setattr(terminal, "TIME_SLICE", 0.002)
+    lines = run_and_wait(window, "seq 3000").splitlines()
+    window.process_manager.window.hide()
+    assert [line.split()[-1] for line in lines[1:3001]] == [str(number) for number in range(1, 3001)]
+    assert "completed" in lines[3001]
+
+
+@pytest.mark.parametrize("command, char, count", [
+    ("head -c 200000 /dev/zero | tr '\\0' x", "x", 200000),
+    # the terminal waits for the end of a title or a color
+    ("printf '\\033]0;'; head -c 6000 /dev/zero | tr '\\0' x", "x", 6000 - 4094),
+    ("printf '\\033['; head -c 6000 /dev/zero | tr '\\0' 1", "1", 6000 - 4096),
+    # lots of colors in one line
+    ("for i in $(seq 750); do printf '\\033[31m.\\033[32m.\\033[33m.\\033[34m.'; done", ".", 3000),
+])
+def test_lines_without_an_end(window, command, char, count):
+    """a line is split if it would take minutes to show it"""
+    output = run_and_wait(window, command + "; echo; echo THE_END")
+    window.process_manager.window.hide()
+    lines = [line.partition(" ")[2] for line in output.splitlines()[1:] if "THE_END" not in line and "***" not in line]
+    assert "THE_END" in output
+    assert sum(line.count(char) for line in lines) == count
+    assert max(map(len, lines)) <= (65536 if char != "." else 1000)
+
+
+@pytest.mark.parametrize("command, expected", [
+    ("printf '\\rdoas (me) password: '; sleep 0.5; echo", "doas (me) password: "),
+    ("for i in 1 2 3 4 5; do printf '\\rstep %s of 5' $i; sleep 0.15; done; echo", "step 5 of 5"),
+    ("printf 'one\\rtwo\\n'", "two"),
+])
+def test_line_that_is_overwritten(window, command, expected):
+    """it was shown without its first characters, and a prompt was not found"""
+    output = run_and_wait(window, command)
+    window.process_manager.window.hide()
+    assert output.splitlines()[-2].partition(" ")[2] == expected
+
+
+def test_number_of_packages(window):
+    manager = window.process_manager
+    assert manager.extract_num(">>> Emerging (2 of 5) sys-libs/zlib-1.3::gentoo") == 3
+    # python does not convert a string with that many digits
+    assert manager.extract_num(">>> Emerging (1 of %s) sys-libs/zlib-1.3::gentoo" % ("9" * 5000)) == 0
+
+
+@pytest.mark.parametrize("depends", [
+    "||", "foo?", "!bootstrap?", "!bootstrap? ( a/b ( a/b", "( " * 3000 + "a/b" + " )" * 3000, "(" * 3000,
+])
+def test_broken_dependencies(window, monkeypatch, depends):
+    from porthole.packagebook import depends as module
+
+    select(window, "sys-apps", "portage")
+    book = window.packagebook
+    monkeypatch.setattr(module, "get_depends", lambda *args: depends.split())
+    book.deps_view.fill_depends_tree(book.deps_view, book.package, book.summary.ebuild)
+    model = book.deps_view.get_model()
+    assert model[len(model) - 1][model.column["depend"]] == "Unknown"
 
 
 def test_upgrade_updates(window, monkeypatch):

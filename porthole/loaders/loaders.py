@@ -40,10 +40,13 @@ TEXTFILES = {"version_ebuild": "ebuild"}
 # local files are not allowed: they could be opened by any program.
 URL_SCHEMES = ("http", "https", "ftp")
 
+# the part of a text file that is shown (characters), it can be from an overlay
+MAX_SIZE = 4 * 2 ** 20
+
 def get_textfile(path):
     debug.dprint("LOADERS: get_textfile(): loading from: " + path)
     with open(path, encoding='utf-8', errors='replace') as f:
-        return f.read()
+        return f.read(MAX_SIZE)
 
 def load_textfile(view, package, mode, version = None):
         """ Load and display a text file associated with a package """

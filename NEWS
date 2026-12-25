@@ -1,4 +1,30 @@
 
+1.0.1:
+    * Security: a package that prints a password prompt while it is built could get your password
+      if /proc hides the processes of other users (its hidepid option) and you use doas, or sudo
+      without its use_pty option.  With su on such a system you have to type the password in the
+      terminal, Porthole can not see there if it is really su that asks.
+
+    * Security: the same was possible for a program that a package leaves behind, in the moment
+      when the command ends.
+
+    * Security: a package can not freeze Porthole anymore with what it prints or has in its files:
+      very long lines, terminal codes without an end, very large files, links to devices, very
+      long variables and errors in the dependencies.
+
+    * Security: a very long reason for a mask does not push the question and the buttons out of the
+      screen anymore when you emerge a masked package.
+
+    * Security: other users can not read the ~/.porthole directory if Porthole creates it, it was
+      readable for everybody.  To change an older one use "chmod 700 ~/.porthole".
+
+    * Security: control characters from an ebuild are not sent to the terminal by --debug.
+
+    * The help links to the official Gentoo wiki.  The old page on gentoo-wiki.com is gone.
+
+    * A line that is overwritten, like the prompt of doas, is not shown without its first
+      characters anymore.
+
 1.0.0:
     * Select several packages with Ctrl or Shift to emerge or unmerge them with one command.
       Upgrading the selected packages also uses one command for the packages in world and one for

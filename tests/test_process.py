@@ -46,7 +46,7 @@ def test_password_prompt(monkeypatch):
     from porthole.readers import process_reader
 
     # test_security.py tests who may ask for it
-    monkeypatch.setattr(process_reader, "asks_for_password", lambda process, fd: True)
+    monkeypatch.setattr(process_reader, "asks_for_password", lambda *args: True)
     status, output = run("printf 'Password: ' >/dev/tty; stty -echo </dev/tty; read x </dev/tty; echo got $x", "sécret")
     assert status == 0
     assert "got sécret" in output

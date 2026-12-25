@@ -126,20 +126,33 @@ def format_change(date, author, message):
     lines = message.strip().splitlines()
     return "  %s; %s:\n%s" % (date, author, "\n".join(("  " + line).rstrip() for line in lines))
 
+def run_git(repository, *args):
+    """returns the output of a git command, or the first part of it if it is
+       larger than MAX_SIZE. A commit message can be as large as a disk"""
+    with subprocess.Popen(["git", "-C", repository, *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL, env={**os.environ, **GIT_ENVIRONMENT}) as process:
+        timer = threading.Timer(TIMEOUT, process.kill)
+        timer.start()
+        try:
+            output = process.stdout.read(MAX_SIZE)
+            process.stdout.close()  # git stops if it has more
+            status = process.wait()
+        finally:
+            timer.cancel()
+    if status and len(output) < MAX_SIZE:
+        raise subprocess.CalledProcessError(status, "git")
+    return output.decode("utf-8", "replace")
+
 def read_git_log(repository, name):
     """returns the changes from the git repository that has the package, or an
        empty string if there is no repository or if it does not have the history"""
     if not os.path.exists(os.path.join(repository, ".git")) or not shutil.which("git"):
         return ''
-    def git(*args):
-        return subprocess.run(["git", "-C", repository, *args], stdin=subprocess.DEVNULL, capture_output=True,
-                              check=True, encoding="utf-8", errors="replace", timeout=TIMEOUT,
-                              env={**os.environ, **GIT_ENVIRONMENT}).stdout
     try:
-        if git("rev-parse", "--is-shallow-repository").strip() != "false":
+        if run_git(repository, "rev-parse", "--is-shallow-repository").strip() != "false":
             return ''
-        log = git("log", "--no-show-signature", "-n%d" % GIT_COMMITS, "--date=short", "--format=%ad%x1f%an%x1f%B%x1e",
-                  "--", name)
+        log = run_git(repository, "log", "--no-show-signature", "-n%d" % GIT_COMMITS, "--date=short",
+                      "--format=%ad%x1f%an%x1f%B%x1e", "--", name)
     except (OSError, subprocess.SubprocessError) as e:
         debug.dprint("CHANGELOG: read_git_log(); %s" % e)
         return ''

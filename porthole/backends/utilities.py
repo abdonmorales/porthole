@@ -112,13 +112,14 @@ def get_reduced_flags(ebuild):
     return reduce_flags(portage_lib.settings.SystemUseFlags + package_use_flags)
 
 def abs_flag(flag):
-    if flag[0] in ["+","-"]:
+    if flag[:1] in ["+","-"]:
         return flag[1:]
     else:
         return flag
 
 def abs_list(the_list):
-    return [abs_flag(member) for member in the_list]
+    # leave out a + or - without a name
+    return [flag for flag in map(abs_flag, the_list) if flag]
 
 def slot_split(mydep):
     colon = mydep.rfind(":")

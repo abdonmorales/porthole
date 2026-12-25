@@ -88,7 +88,7 @@ class MetadataHandler(ContentHandler):
     def characters(self, content):
         # Only save the content if the state warrants it
         if self._state == ALLOW_CONTENT and content:
-            self.texts = self.texts + [content]
+            self.texts.append(content)
 
     def endElement(self, name):
         state = self._state_stack.pop()
@@ -120,7 +120,9 @@ def parse_metadata(filename):
     handler = MetadataHandler(LANG)
     parser.setContentHandler(handler)
     try:
-        parser.parse(filename)
+        # parse() would use a name that is not a normal file as an URL
+        with open(filename, "rb") as f:
+            parser.parse(f)
     except (OSError, SAXException) as e:
         debug.dprint("METADATA: parse_metadata(); %s: %s" % (filename, e))
         return None

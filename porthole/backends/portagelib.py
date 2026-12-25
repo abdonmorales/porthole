@@ -52,6 +52,17 @@ debug.dprint("PORTAGELIB: portage version = " + portage.VERSION)
 # the variables with the dependencies of a package
 DEPEND_KEYS = ("RDEPEND", "PDEPEND", "IDEPEND", "DEPEND", "BDEPEND")
 
+# do not read a file of a package that is larger than this (bytes)
+MAX_FILE_SIZE = 8 * 2 ** 20
+
+# the part of an ebuild variable that is used, an ebuild in the Gentoo repository
+# has at most a few hundred words in the ones that porthole shows
+MAX_WORDS = 2000
+MAX_LENGTH = 65536  # characters
+# the longest reason in the Gentoo repository has 30 lines with 1094 characters
+MAX_REASON_LINES = 30
+MAX_REASON_LENGTH = 1500
+
 
 def run_set_config(callback=None, **options):
     """ run set_config.py as root with the options from
@@ -333,6 +344,10 @@ def get_masking_reason(ebuild):
                                                 portdb=settings.portdb, return_location=True)
     if not reason:
         return _('No masking reason given')
+    # it is shown in a dialog, the user has to see what is below it
+    shown = "\n".join(reason.split("\n")[:MAX_REASON_LINES])[:MAX_REASON_LENGTH]
+    if len(shown) < len(reason.rstrip("\n")):
+        reason = shown + "...\n"
     if location is not None:
         reason += "in file: " + location
     return reason.rstrip("\n")
@@ -356,6 +371,10 @@ def get_size(mycpv):
     ebuild, tree = settings.portdb.findname2(mycpv)
     if not ebuild:
         return ''
+    manifest = os.path.join(os.path.dirname(ebuild), "Manifest")
+    if os.path.lexists(manifest) and not usable_file(manifest):
+        debug.dprint("PORTAGELIB: get_size; can not use '%s'" % manifest)
+        return "Unknown (missing digest)"
     try:
         files = settings.portdb.getFetchMap(mycpv, mytree=tree)
         repo = settings.portdb.repositories.get_repo_for_location(tree)
@@ -366,6 +385,13 @@ def get_size(mycpv):
         return "Unknown (missing digest)"
     return f"{size // 1024:,} kB"
 
+def limit_value(value):
+    """Returns the value of an ebuild variable, without the end if it has so many
+       words that it would take minutes to show them"""
+    if len(value) <= MAX_WORDS:
+        return value
+    return ' '.join(value[:MAX_LENGTH].split()[:MAX_WORDS])
+
 def get_properties(ebuild):
     """Get all ebuild variables in one chunk."""
     ebuild = str(ebuild or '')
@@ -375,7 +401,8 @@ def get_properties(ebuild):
     for dbapi in (settings.portdb, settings.vartree.dbapi):
         try:
             if dbapi.cpv_exists(ebuild):
-                return Properties(dict(zip(settings.keys, dbapi.aux_get(ebuild, portage.auxdbkeys), strict=True)))
+                values = map(limit_value, dbapi.aux_get(ebuild, portage.auxdbkeys))
+                return Properties(dict(zip(settings.keys, values, strict=True)))
         except (OSError, KeyError, PortageException) as e: # Sync being performed may delete files
             debug.dprint(" * PORTAGELIB: get_properties(): %s: %s" % (ebuild, e))
     return Properties()
@@ -399,13 +426,18 @@ def get_path(cpv):
     """Returns a path to the specified category/package-version"""
     return get_path_and_overlay(cpv)[0]
 
+def usable_file(path):
+    """Returns True if the path is a normal file with a normal size. It can be
+       from an overlay, so it could also be a link to /dev/zero"""
+    return os.path.isfile(path) and os.path.getsize(path) <= MAX_FILE_SIZE
+
 def get_package_file(full_name, name):
     """Returns the path of a file, e.g. metadata.xml, in the directory of the
        package, or an empty string if there is no such file. If there are more
        then it is the one from the repository with the highest priority"""
     for tree in reversed(settings.portdb.porttrees):
         path = os.path.join(tree, full_name, name)
-        if os.path.exists(path):
+        if usable_file(path):
             return path
     return ''
 

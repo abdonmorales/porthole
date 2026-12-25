@@ -41,6 +41,16 @@ def test_output_filters(configuration):
     assert configuration.isBadPassword("Sorry, try again.")
 
 
+def test_output_filters_with_a_long_line(configuration):
+    """some of the regular expressions take minutes for a line like these"""
+    import time
+
+    start = time.monotonic()
+    assert not configuration.isError(" * " + "error: " * 1500 + "failed (" * 1500 + ") " * 1500)
+    assert not configuration.isWarning("check" * 2000 + " warning flags" * 2000)
+    assert time.monotonic() - start < 5
+
+
 def test_preferences_are_saved(prefs):
     from porthole.config.preferences import PortholePreferences
 

@@ -26,7 +26,7 @@ import gi
 gi.require_version('Gtk', '3.0')
 from gettext import gettext as _
 
-from gi.repository import Gtk
+from gi.repository import Gtk, Pango
 
 
 class CommentDialog(Gtk.Dialog):
@@ -40,7 +40,9 @@ class CommentDialog(Gtk.Dialog):
         self.entry = Gtk.Entry(activates_default=True, width_chars=50)
         label = Gtk.Label(label=_("_Comment (optional):"), use_underline=True, mnemonic_widget=self.entry, xalign=0)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, border_width=12)
-        box.pack_start(Gtk.Label(label=message, xalign=0, wrap=True, max_width_chars=70, selectable=True), True, True, 6)
+        # a long word is wrapped too, or else the window could be wider than the screen
+        box.pack_start(Gtk.Label(label=message, xalign=0, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR,
+                                 max_width_chars=70, selectable=True), True, True, 6)
         box.pack_start(label, False, False, 0)
         box.pack_start(self.entry, False, False, 0)
         self.get_content_area().add(box)

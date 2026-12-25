@@ -26,6 +26,10 @@ import re
 
 from porthole._xml.xmlmgr import XMLManager
 
+# The number of characters of a line that are compared. For some of the regular
+# expressions a line that is 10 times as long needs 1000 times as much time.
+MAX_LENGTH = 2000
+
 
 class PortholeConfiguration:
     """ Holds all of Porthole's developer configurable settings """
@@ -62,6 +66,7 @@ class PortholeConfiguration:
     def _match(self, name, teststring):
         ''' return true if teststring matches one of the regular expressions
             in the list with that name, and none in its notlist '''
+        teststring = teststring[:MAX_LENGTH]
         return (any(regexp.match(teststring) for regexp in getattr(self, name + '_re_list'))
                 and not any(regexp.match(teststring) for regexp in getattr(self, name + '_re_notlist')))
 

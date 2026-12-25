@@ -37,6 +37,8 @@ class SimpleTerminal:
         self.reader = ProcessOutputReader(Dispatcher(self.cleanup), dprint_output)
         self.reader.record_output = need_output
         self.reader.password_callback = Dispatcher(self.get_password)
+        # it only runs programs that belong to porthole, and there is no window to type in
+        self.reader.trusted = True
         self.callback = callback
         # start the reader
         self.reader.start()
