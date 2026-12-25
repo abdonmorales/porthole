@@ -52,10 +52,13 @@ def ask_password(command, parent=None):
     else:
         text = _("Password Required to perform the command:\n'%s'") % command
     label = Gtk.Label(label=text)
-    # the dialog should not get wider than the screen for a long command
+    # the dialog should not get larger than the screen for a long command
     label.set_line_wrap(True)
     label.set_max_width_chars(80)
-    box.pack_start(label, True, True, 0)
+    window = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_width=True,
+                                propagate_natural_height=True, max_content_height=300)
+    window.add(label)
+    box.pack_start(window, True, True, 0)
     hbox = Gtk.Box()
     entry = Gtk.Entry()
     entry.set_visibility(False)  # password mode

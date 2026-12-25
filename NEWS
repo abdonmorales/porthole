@@ -20,10 +20,30 @@
 
     * Security: control characters from an ebuild are not sent to the terminal by --debug.
 
+    * Security: a wrong password for pkexec, doas or su is not used again for the next command.
+      That could lock your account.
+
+    * Security: a sudo that an ebuild starts, while you only pretend to emerge a package with
+      "sudo" or "su" in its name, does not open the password dialog anymore.
+
+    * Security: a metadata.xml of an overlay can not freeze Porthole or break the package
+      page anymore, with XML entities or an encoding that does not exist.  The same for a
+      wrong answer from the server that has the changelogs, and for what a build writes to
+      emerge.log.
+
+    * Security: the password dialog, the question about the saved queue and the Advanced Emerge
+      window always fit on the screen, also for hundreds of packages or very long names.
+
+    * An ebuild that can not be read does not stop the search for upgrades anymore, and neither
+      does selecting a package at the same moment.
+
     * The help links to the official Gentoo wiki.  The old page on gentoo-wiki.com is gone.
 
     * A line that is overwritten, like the prompt of doas, is not shown without its first
       characters anymore.
+
+    * The Advanced Emerge button without a selected package, Save Log in the Queue tab, and a
+      second search while the descriptions are loading do not cause an error anymore.
 
 1.0.0:
     * Select several packages with Ctrl or Shift to emerge or unmerge them with one command.

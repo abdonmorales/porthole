@@ -41,12 +41,20 @@ TEXTFILES = {"version_ebuild": "ebuild"}
 URL_SCHEMES = ("http", "https", "ftp")
 
 # the part of a text file that is shown (characters), it can be from an overlay
-MAX_SIZE = 4 * 2 ** 20
+MAX_SIZE = 2 ** 20
+# the most tabs in one line, GTK needs minutes to show 100000 of them
+MAX_TABS = 1000
+
+def limit_tabs(text):
+    """replaces the tabs with spaces in each line that has too many of them"""
+    if text.count("\t") <= MAX_TABS:
+        return text
+    return "\n".join(line.replace("\t", " ") if line.count("\t") > MAX_TABS else line for line in text.split("\n"))
 
 def get_textfile(path):
     debug.dprint("LOADERS: get_textfile(): loading from: " + path)
     with open(path, encoding='utf-8', errors='replace') as f:
-        return f.read(MAX_SIZE)
+        return limit_tabs(f.read(MAX_SIZE))
 
 def load_textfile(view, package, mode, version = None):
         """ Load and display a text file associated with a package """

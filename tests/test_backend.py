@@ -1,5 +1,7 @@
 """Tests for the Portage backend, these need a Gentoo system."""
 
+import os
+
 import pytest
 
 
@@ -238,6 +240,84 @@ def test_files_of_a_package(portagelib, monkeypatch, tmp_path):
     assert len(get_textfile("/dev/zero")) == 1000
 
 
+def test_lines_with_many_tabs(portagelib):
+    """GTK needs minutes to show such a line"""
+    from porthole.loaders.loaders import MAX_TABS, limit_tabs
+
+    normal = "\tsrc_install() {\n\t\tdefault\n\t}\n" * MAX_TABS
+    assert limit_tabs(normal) == normal
+    assert limit_tabs(normal + "a\t" * (MAX_TABS + 1) + "\n\tb") == normal + "a " * (MAX_TABS + 1) + "\n\tb"
+
+
+@pytest.mark.parametrize("error", [IsADirectoryError, "PermissionDenied"])
+def test_an_ebuild_that_can_not_be_read(portagelib, monkeypatch, error):
+    """one such package stopped the search for upgrades"""
+    import portage.exception
+
+    error = getattr(portage.exception, error) if isinstance(error, str) else error
+
+    def xmatch(*args, **kwargs):
+        raise error("/overlay/a/b/b-1.ebuild")
+
+    monkeypatch.setattr(portagelib.settings.portdb, "xmatch", xmatch)
+    assert portagelib.get_versions("a/b") == [] and portagelib.get_best_ebuild("a/b") == ""
+
+
+def test_xmatch_in_two_threads(portagelib, monkeypatch):
+    """portage refuses to do it while another thread does, that stopped the search for upgrades"""
+    errors = [AssertionError("setcpv recursion detected")] * 2
+
+    def xmatch(*args, **kwargs):
+        if errors:
+            raise errors.pop()
+        return "a/b-1"
+
+    monkeypatch.setattr(portagelib.settings.portdb, "xmatch", xmatch)
+    assert portagelib.get_best_ebuild("a/b") == "a/b-1"
+    monkeypatch.setattr(portagelib, "XMATCH_TIMEOUT", 0)
+    errors.append(AssertionError("another reason"))
+    with pytest.raises(AssertionError):
+        portagelib.get_best_ebuild("a/b")
+
+
+def test_flags_without_an_ebuild(portagelib, monkeypatch):
+    from porthole import db
+    from porthole.backends.utilities import get_reduced_flags
+
+    monkeypatch.setattr(db.userconfigs, "get_user_config", lambda *args, **kwargs: {"a/b-1": ["x"]})
+    monkeypatch.setattr(portagelib.settings, "SystemUseFlags", ["a"])
+    assert get_reduced_flags("") == ["a"]
+
+
+@pytest.mark.parametrize("answer", [
+    b"garbage\r\n\r\n", b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nffff\r\nabc",
+    b"HTTP/1.1 302 x\r\nLocation: http://a b/\r\n\r\n", b'HTTP/1.1 200 OK\r\n\r\n<?xml version="1.0" encoding="zlib"?><feed/>',
+    b'HTTP/1.1 200 OK\r\n\r\n<!DOCTYPE feed [<!ENTITY a "a">]><feed/>',
+    b'HTTP/1.1 200 OK\r\n\r\n<!DOCTYPE feed SYSTEM "x"><feed>&a;</feed>'])
+def test_changelog_with_a_wrong_answer(portagelib, monkeypatch, answer):
+    """it said "Loading the changelog..." forever"""
+    import socket
+    import threading
+
+    from porthole.loaders import changelog
+
+    server = socket.create_server(("127.0.0.1", 0))
+
+    def serve():
+        connection = server.accept()[0]
+        connection.recv(65536)
+        connection.sendall(answer)
+        connection.close()
+
+    threading.Thread(target=serve, daemon=True).start()
+    monkeypatch.setenv("no_proxy", "*")
+    monkeypatch.setattr(changelog, "FEED_URL", "http://127.0.0.1:%d/%%s" % server.getsockname()[1])
+    shown = []
+    changelog.ChangelogLoader(None).run("a/b", "/nothing", True, lambda *args: shown.append(args))
+    server.close()
+    assert "could not be downloaded" in shown[0][1] and shown[0][2] is False
+
+
 def test_metadata(portagelib, tmp_path):
     import time
 
@@ -251,6 +331,28 @@ def test_metadata(portagelib, tmp_path):
     path.write_text("<pkgmetadata>")
     assert portagelib.parse_metadata(str(path)) is None
     assert portagelib.parse_metadata(str(tmp_path)) is None  # not an URL
+    path.write_bytes(b"<pkgmetadata>%s</pkgmetadata>" % (b"<a/>" * 300000))  # larger than any real file
+    assert portagelib.parse_metadata(str(path)) is None
+
+
+@pytest.mark.parametrize("start", [
+    '<?xml version="1.0" encoding="zlib"?>', '<?xml version="1.0" encoding="undefined"?>',
+    '<?xml version="1.0" encoding="utf-7"?>', '<?xml version="1.0" encoding="x"?>',
+    '<!DOCTYPE pkgmetadata [<!ENTITY a "%s">]>' % ("<a/>" * 100000),
+    '<!DOCTYPE pkgmetadata [<!ENTITY % a "">]>'])
+def test_metadata_that_is_refused(portagelib, tmp_path, start):
+    """an encoding that python does not know, and entities that make it take minutes"""
+    path = tmp_path / "metadata.xml"
+    path.write_text(start + "<pkgmetadata>%s</pkgmetadata>" % ("&a;" * 200 if "ENTITY a" in start else ""))
+    assert portagelib.parse_metadata(str(path)) is None
+
+
+def test_metadata_with_a_doctype(portagelib, tmp_path):
+    path = tmp_path / "metadata.xml"
+    path.write_text('<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<!DOCTYPE pkgmetadata SYSTEM "https://www.gentoo.org/dtd/metadata.dtd">\n'
+                    '<pkgmetadata><longdescription>a &amp; \u00e4 &#98;</longdescription></pkgmetadata>', encoding="utf-8")
+    assert portagelib.parse_metadata(str(path)).longdescription == "a & \u00e4 b"
 
 
 def test_long_variables(portagelib):
@@ -286,3 +388,10 @@ def test_estimate(portagelib, tmp_path):
         (100, ">>>"), (160, "::: completed"), ("9" * 5000, ">>>"), ("9" * 5000, "::: completed"))))
     assert estimate("zlib", str(log)).total_seconds() == 60
     assert estimate("glibc", str(log)) is None
+    # a build can write to the log file, only the last part of it is read
+    text = log.read_text()
+    with open(log, "w") as f:
+        f.truncate(200 * 2 ** 30)
+        f.seek(0, os.SEEK_END)
+        f.write("\n" + text)
+    assert estimate("zlib", str(log)).total_seconds() == 60

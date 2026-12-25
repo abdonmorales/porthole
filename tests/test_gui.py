@@ -157,6 +157,53 @@ def test_advanced_emerge(window, monkeypatch):
     assert commands == [("portage", command.replace('sudo -p "Password: " env ', ""))]
 
 
+def test_advanced_emerge_with_long_names(window, monkeypatch):
+    """the flags and the slot are from the ebuild, the window has to fit on the screen"""
+    from porthole.advancedemerge import advemerge
+    from porthole.backends.properties import Properties
+
+    select(window, "sys-apps", "portage")
+    monkeypatch.setattr(Properties, "get_use_flags", lambda self: ["w" * 20000, "short"])
+    monkeypatch.setattr(Properties, "get_slot", lambda self: "w" * 20000)
+    dialog = advemerge.AdvancedEmergeDialog(window.packagebook.package, lambda *args: None, None)
+    run_for(0.3)
+    width = dialog.window.get_size().width
+    assert [flag for button, flag in dialog.ufList] == ["w" * 20000, "short"]
+    dialog.window.destroy()
+    assert width < 1280
+
+
+def test_advanced_emerge_without_a_package(window):
+    selection = window.package_view.get_selection()
+    selection.unselect_all()
+    window.adv_emerge_btn(None)
+    assert not dialogs(window)
+
+
+def test_search_again_while_the_descriptions_are_loading(window, monkeypatch):
+    """there were two dialogs, and only one could be closed"""
+    from porthole import db
+
+    monkeypatch.setattr(db.db, "load_descriptions", lambda: None)
+    monkeypatch.setattr(db.db, "desc_loaded", False)
+    window.load_descriptions_list()
+    window.load_descriptions_list()
+    assert len(dialogs(window)) == 1
+    window.desc_dialog_response(None, None)
+    assert not dialogs(window)
+
+
+def test_save_log_in_the_queue_tab(window, monkeypatch):
+    manager = window.process_manager
+    run_and_wait(window, "echo it works")
+    manager.show_queue()
+    run_for(0.2)
+    monkeypatch.setattr(manager, "check_buffer_saved", lambda buffer, save: None)
+    manager.do_save_as(None)
+    manager.window.hide()
+    assert "it works" in text(manager.buffer_to_save)
+
+
 def test_run_command(window):
     manager = window.process_manager
     window.setup_command("test", "echo it works; emerge --version", run_anyway=True)
@@ -183,11 +230,29 @@ def test_output_does_not_get_the_password(window):
     manager = window.process_manager
     manager.password = "secret"
     try:
-        output = run_and_wait(window, "bash -c 'printf \"sudo\\nPassword: \"; read -t 2 x; echo got $x'")
+        output = run_and_wait(window, "bash -c 'printf \"sudo \\nPassword: \"; read -t 2 x; echo got $x'")
     finally:
         manager.password = None
         manager.window.hide()
     assert "Password: " in output and "secret" not in output and "****" not in output
+
+
+@pytest.mark.parametrize("finished_tools, exit_status, forgotten", [
+    (set(), 1, True),
+    ({1}, 1, False),  # the command failed, not the password
+    (set(), 0, False),
+])
+def test_wrong_password_is_forgotten(window, monkeypatch, finished_tools, exit_status, forgotten):
+    """it was used for all the commands after it, until the account was locked"""
+    manager = window.process_manager
+    monkeypatch.setattr(manager, "password", "wrong")
+    monkeypatch.setattr(manager, "update", lambda: True)
+    monkeypatch.setattr(manager.process_queue, "done", lambda result: None)
+    monkeypatch.setattr(manager.reader, "finished_tools", finished_tools)
+    monkeypatch.setattr(manager.reader, "exit_status", exit_status)
+    monkeypatch.setattr(manager, "password_process", manager.reader.process)
+    manager.process_done()
+    assert (manager.password is None) is forgotten
 
 
 def test_password_that_is_too_late(window, monkeypatch):
@@ -203,7 +268,7 @@ def test_password_that_is_too_late(window, monkeypatch):
 
     monkeypatch.setattr(process_reader, "asks_for_password", lambda *args: bool(waiting))
     monkeypatch.setattr(terminal, "ask_password", ask_password)
-    output = run_and_wait(window, "bash -c 'printf \"sudo\\nPassword: \"; read -t 2 x; echo got $x'")
+    output = run_and_wait(window, "bash -c 'printf \"sudo \\nPassword: \"; read -t 2 x; echo got $x'")
     window.process_manager.window.hide()
     assert not waiting  # it did ask
     assert "got" in output and "secret" not in output and "****" not in output
@@ -231,6 +296,21 @@ def test_output_that_takes_long_to_show(window, monkeypatch):
     window.process_manager.window.hide()
     assert [line.split()[-1] for line in lines[1:3001]] == [str(number) for number in range(1, 3001)]
     assert "completed" in lines[3001]
+
+
+def test_command_that_is_added_before_all_output_is_shown(window, tmp_path):
+    """the last command was started again, because it was not running anymore"""
+    log = tmp_path / "log"
+    manager = window.process_manager
+    window.setup_command("first", "echo first >> '%s'; for i in $(seq 4000); do printf '\\033[31m%%s ' $i; done" % log,
+                         run_anyway=True)
+    wait_for(lambda: log.exists() and not manager.reader.process_running, 30)
+    assert not manager.task_completed
+    window.setup_command("second", "echo second >> '%s'" % log, run_anyway=True)
+    wait_for(lambda: "second" in log.read_text(), 60)
+    run_for(0.5)
+    window.process_manager.window.hide()
+    assert log.read_text().split() == ["first", "second"]
 
 
 @pytest.mark.parametrize("command, char, count", [
@@ -423,6 +503,34 @@ def test_continue_while_a_killed_command_ends(window, queue):
     assert not queue.task_completed
     queue.start(True)
     wait_for(lambda: not commands(queue) and queue.task_completed)
+
+
+def test_dialogs_with_a_long_command(window, queue, monkeypatch):
+    """they were higher than the screen, without a way to reach the password entry"""
+    from gi.repository import GLib, Gtk
+
+    from porthole.dialogs.password import ask_password
+
+    sizes = []
+
+    def cancel():
+        for dialog in Gtk.Window.list_toplevels():
+            if isinstance(dialog, Gtk.Dialog) and dialog.get_visible():
+                sizes.append(dialog.get_size())
+                dialog.response(Gtk.ResponseType.CANCEL)
+                return False
+        return True
+
+    command = "emerge --update " + " ".join("dev-python/some-package%d" % number for number in range(500))
+    GLib.timeout_add(300, cancel)
+    assert ask_password(command, window.mainwindow) is None
+    monkeypatch.setattr(window.saved_queue, "load", lambda: [
+        {"name": "x", "command": command, "sender": "x"} for number in range(20)])
+    monkeypatch.setattr(window.saved_queue, "save", lambda commands: None)
+    GLib.timeout_add(300, cancel)
+    window.restore_queue()
+    assert len(sizes) == 2
+    assert all(width < 1000 and height < 700 for width, height in sizes), sizes
 
 
 def test_queue_is_restored(window, queue, monkeypatch):

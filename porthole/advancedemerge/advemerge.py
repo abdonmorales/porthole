@@ -28,7 +28,7 @@ import gi
 gi.require_version('Gtk', '3.0')
 from gettext import gettext as _
 
-from gi.repository import Gtk
+from gi.repository import Gtk, Pango
 
 from porthole import backends, config, db
 from porthole.backends.utilities import abs_flag, abs_list, get_reduced_flags
@@ -40,6 +40,10 @@ from porthole.utils.glade import load_glade
 from porthole.views.useflags import changed_flags, opposite_flags
 
 portage_lib = backends.portage_lib
+
+# a longer USE flag, version or slot is shortened, the window has to fit on the
+# screen. The longest one in the Gentoo repository is a flag with 43 characters
+MAX_FLAG_LENGTH = 45
 
 
 class AdvancedEmergeDialog:
@@ -280,8 +284,8 @@ class AdvancedEmergeDialog:
         self.comboList = Gtk.ListStore(str)
         index = 0
         for x, ver in enumerate(self.verList):
-            info = ver["number"]
-            slot = ver["slot"]
+            info = utils.shorten(ver["number"], MAX_FLAG_LENGTH)
+            slot = utils.shorten(ver["slot"], MAX_FLAG_LENGTH)
             if slot != '0':
                 info += ''.join(['   [', _('Slot:%s') % slot, ']'])
             if not ver["available"]:
@@ -539,6 +543,9 @@ class AdvancedEmergeDialog:
                 flag_active = True
             button = Gtk.CheckButton(label=flag)
             button.set_use_underline(False)
+            if len(flag) > MAX_FLAG_LENGTH:
+                button.get_child().set_ellipsize(Pango.EllipsizeMode.END)
+                button.get_child().set_max_width_chars(MAX_FLAG_LENGTH // 2)
             button.set_active(flag_active)
             self.ufList.append([button, flag])
 

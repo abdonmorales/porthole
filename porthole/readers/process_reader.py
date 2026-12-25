@@ -39,8 +39,9 @@ from porthole.utils.utils import split_root_prefix
 # the password prompts of sudo, doas, pkexec and su
 PASSWORD_PROMPT = re.compile(r"(^|.*\s)password( for \S+)?: ?$", re.IGNORECASE)
 
-# a command that could ask for one
-PASSWORD_COMMAND = re.compile(r"\b(sudo|doas|pkexec|su)\b")
+# a command that could ask for one, but not e.g. "emerge --pretend app-admin/sudo".
+# That runs parts of the ebuilds as the user, and they could start sudo too.
+PASSWORD_COMMAND = re.compile(r"""(^|[\s;&|(`"'])(/usr/bin/|/bin/)?(sudo|sudo-rs|doas|pkexec|su)($|[\s;&|)`"'])""")
 
 # the programs that ask for them, as in /proc/<pid>/comm (15 characters)
 PASSWORD_TOOLS = ("sudo", "sudo-rs", "doas", "su", "pkexec")
@@ -268,6 +269,9 @@ class ProcessOutputReader(threading.Thread):
         else:
             processes = read_processes()
             tools = password_tools(pid, processes, os.getuid()) if pid in processes else {}
+            # pkexec does not start a child for the command, it is replaced by the command
+            self.finished_tools.update(tool for tool in self.tools
+                                       if tool in processes and processes[tool][1] not in PASSWORD_TOOLS)
         # a child that is gone the next time only was a helper of the tool
         self.finished_tools.update(tool for tool, children in tools.items() if children & self.tools.get(tool, set()))
         self.tools = tools

@@ -538,7 +538,8 @@ class MainWindow:
         commands = self.saved_queue.load()
         if not commands:
             return False
-        lines = [command["command"] for command in commands[:10]]
+        # a command can have hundreds of packages, the dialog has to fit on the screen
+        lines = [utils.shorten(command["command"], 150) for command in commands[:10]]
         if len(commands) > len(lines):
             lines.append("...")
         result = message_dialog(self.mainwindow, Gtk.MessageType.QUESTION, Gtk.ButtonsType.YES_NO,
@@ -663,7 +664,8 @@ class MainWindow:
     def adv_emerge_btn(self, widget):
         """Advanced emerge of the currently selected package."""
         package = utils.get_treeview_selection(self.package_view, 2)
-        self.adv_emerge_package(package)
+        if package:
+            self.adv_emerge_package(package)
 
     def adv_emerge_package(self, package):
         """Advanced emerge of the package."""
@@ -846,6 +848,8 @@ class MainWindow:
 
     def load_descriptions_list(self):
         """ Load a list of all descriptions for searching """
+        if self.desc_dialog:  # it is loading them already
+            return
         self.desc_dialog = SingleButtonDialog(_("Please Wait!"),
                 self.mainwindow,
                 _("Loading package descriptions..."),

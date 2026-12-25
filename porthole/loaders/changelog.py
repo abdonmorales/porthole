@@ -29,12 +29,14 @@ import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ElementTree
 from gettext import gettext as _
+from http.client import HTTPException
 from urllib.parse import quote
 
 from gi.repository import GLib
 
 from porthole.backends import portage_lib
-from porthole.loaders.loaders import get_textfile
+from porthole.backends.metadata import check_xml
+from porthole.loaders.loaders import get_textfile, limit_tabs
 from porthole.utils import debug
 from porthole.utils.dispatcher import Dispatcher
 from porthole.version import version
@@ -108,11 +110,11 @@ class ChangelogLoader:
             try:
                 text = parse_feed(download(FEED_URL % quote(name)))
                 okay = True
-            except (OSError, ValueError, ElementTree.ParseError) as e:
+            except (OSError, ValueError, HTTPException, ElementTree.ParseError) as e:
                 debug.dprint("CHANGELOG: run(); %s: %s" % (type(e).__name__, e))
                 text = _("The changelog could not be downloaded: %s") % e
             text += "\n\n" + _("All changes: %s") % (LOG_URL % quote(name))
-        callback(name, text or _("%s Not Available") % _("Changelog"), okay)
+        callback(name, limit_tabs(text) or _("%s Not Available") % _("Changelog"), okay)
 
     def show(self, name, text, okay):
         if okay:
@@ -170,6 +172,7 @@ def download(url):
 
 def parse_feed(data):
     """returns the changes in an atom feed of the git repository"""
+    check_xml(data)
     changes = []
     for entry in ElementTree.fromstring(data).iter(ATOM + "entry"):
         title = entry.findtext(ATOM + "title", "")

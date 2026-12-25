@@ -128,6 +128,10 @@ def test_command_that_has_ended(monkeypatch):
         [], [], [], [], [], [11], [11], [11]]
     assert look_at_tools(monkeypatch, [False, True, False, True, True, False], hidden=True) == [
         [], [], [], [], [10], [10]]
+    # the command replaces pkexec
+    waiting = [SHELL, (11, 10, "pkexec", ME, 0), (12, 11, "polkit-agent-he", 0, 0)]
+    assert look_at_tools(monkeypatch, [waiting, waiting, [SHELL, (11, 10, "emerge", 0, 0)], [SHELL]]) == [
+        [], [], [11], [11]]
 
 
 def test_no_password_for_a_command_that_has_ended(monkeypatch):
@@ -152,6 +156,23 @@ def test_no_password_for_a_command_that_has_ended(monkeypatch):
     finally:
         os.close(slave)
         reader.close()
+
+
+@pytest.mark.parametrize("command, expected", [
+    ('sudo -p "Password: " emerge app-misc/foo', True),
+    ("doas emerge app-misc/foo", True),
+    ("emerge --sync && /usr/bin/doas eix-update", True),
+    ("sh -c 'sudo-rs id'", True),
+    ("su", True),
+    ("emerge --pretend app-admin/sudo", False),
+    ("emerge --pretend =app-admin/doas-6.8.2", False),
+    ("emerge --search su-exec", False),
+])
+def test_commands_that_ask_for_a_password(command, expected):
+    """the ebuilds that emerge --pretend reads could start sudo"""
+    from porthole.readers.process_reader import PASSWORD_COMMAND
+
+    assert (PASSWORD_COMMAND.search(command) is not None) is expected
 
 
 def test_last_pid():

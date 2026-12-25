@@ -76,6 +76,7 @@ from porthole.terminal.constants import (
     TAB_CAUTION,
     TAB_INFO,
     TAB_PROCESS,
+    TAB_QUEUE,
     TAB_WARNING,
     TERMINATED_STRING,
     TEXT_CHUNK,
@@ -861,6 +862,10 @@ class ProcessManager:
             return
         if self.reader.exit_status:
             self.Failed = True
+            if self.password_process is self.reader.process and not self.reader.finished_tools:
+                # The tool did not start the command. The password must be wrong, do not
+                # use it for the next command too, that could lock the user's account.
+                self.password = None
         self.task_completed = True
         # if the last process was killed, stop until the user does something
         if self.killed:
@@ -984,7 +989,8 @@ class ProcessManager:
     def set_save_buffer(self):
         """Sets the save info for the notebook tab's visible buffer"""
         debug.dprint("TERMINAL: Entering set_save_buffer")
-        self.buffer_num = self.term.current_tab
+        # the queue has no text to save, use the output of its commands
+        self.buffer_num = self.term.current_tab if self.term.current_tab != TAB_QUEUE else TAB_PROCESS
         self.buffer_to_save = self.term.view_buffer[self.buffer_num]
         self.buffer_type = self.term.view_buffer_types[self.buffer_num]
         debug.dprint("TERMINAL: set_save_buffer: " + str(self.buffer_num) + " type: " + self.buffer_type)

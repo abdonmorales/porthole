@@ -316,7 +316,7 @@ class TerminalQueue:
         if self.queue_paused:
             debug.dprint("TERM_QUEUE: start(); queue paused... returning")
             return False
-        if self.reader.process_running:
+        if self.reader.process_running or not self.task_completed:
             # done() starts the next one, but not if it was killed. If the user has
             # decided to continue since then, it has to do that anyway.
             self.start_when_done = self.was_killed

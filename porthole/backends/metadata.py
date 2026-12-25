@@ -21,7 +21,9 @@
     Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 """
 
+import io
 import re
+from xml.parsers.expat import ExpatError, ParserCreate
 from xml.sax import SAXException, make_parser
 from xml.sax.handler import ContentHandler, all_features
 
@@ -34,6 +36,10 @@ re2 = re.compile(r"\s+")
 #Define constants for the two states we care about
 ALLOW_CONTENT = 1
 SUPPRESS_CONTENT = 2
+
+# do not read a file that is larger than this (bytes), the largest one in the
+# Gentoo repository has 71129
+MAX_SIZE = 2 ** 20
 
 # fixme  use the Prefs setting if that data is available in the metadata
 LANG = 'en'
@@ -109,6 +115,20 @@ class MetadataHandler(ContentHandler):
                 self.result.maintainers[-1][name] = text
         return
 
+def check_xml(data):
+    """Raises a ValueError if the data is not usable XML, or if it declares an
+       entity. With these a small file can become a text of 800 MiB, and the
+       files are from an overlay. Not one file in the Gentoo repository has them"""
+    def refuse(name, *args):
+        raise ValueError("the entity '%s' is not allowed" % name)
+
+    parser = ParserCreate()
+    parser.EntityDeclHandler = refuse
+    try:
+        parser.Parse(data, True)
+    except (ExpatError, LookupError) as e:  # a LookupError is for the encoding
+        raise ValueError(str(e)) from e
+
 def parse_metadata(filename):
     """Read a portage metadata file and return a Metadata object,
        or None if that is not possible."""
@@ -120,10 +140,13 @@ def parse_metadata(filename):
     handler = MetadataHandler(LANG)
     parser.setContentHandler(handler)
     try:
-        # parse() would use a name that is not a normal file as an URL
         with open(filename, "rb") as f:
-            parser.parse(f)
-    except (OSError, SAXException) as e:
+            data = f.read(MAX_SIZE + 1)
+        if len(data) > MAX_SIZE:
+            raise ValueError("the file is too large")
+        check_xml(data)
+        parser.parse(io.BytesIO(data))
+    except (OSError, ValueError, SAXException) as e:
         debug.dprint("METADATA: parse_metadata(); %s: %s" % (filename, e))
         return None
     return handler.result

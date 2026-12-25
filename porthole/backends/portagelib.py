@@ -27,6 +27,7 @@
 
 import os
 import sys
+import time
 from gettext import gettext as _
 
 from porthole.backends import set_config
@@ -41,7 +42,14 @@ try:
     import portage.const as portage_const
     from _emerge.actions import load_emerge_config
     from portage.dep import Atom, match_from_list, use_reduce
-    from portage.exception import InvalidAtom, InvalidDependString, PortageException
+    from portage.exception import (
+        FileNotFound,
+        InvalidAtom,
+        InvalidDependString,
+        OperationNotPermitted,
+        PermissionDenied,
+        PortageException,
+    )
 except ImportError as e:
     sys.exit(_('Could not find portage module.\n'
          'Are you sure this is a Gentoo system?') + '\n%s' % e)
@@ -62,6 +70,7 @@ MAX_LENGTH = 65536  # characters
 # the longest reason in the Gentoo repository has 30 lines with 1094 characters
 MAX_REASON_LINES = 30
 MAX_REASON_LENGTH = 1500
+XMATCH_TIMEOUT = 5  # seconds
 
 
 def run_set_config(callback=None, **options):
@@ -256,7 +265,21 @@ def xmatch(*args, **kwargs):
         except PortageException as e:
             debug.dprint("PORTAGELIB: xmatch(); no match for '%s': %s" % (args[1], e))
             return []
-    result = settings.portdb.xmatch(*args, **kwargs)
+    end = time.monotonic() + XMATCH_TIMEOUT
+    while True:
+        try:
+            result = settings.portdb.xmatch(*args, **kwargs)
+            break
+        except AssertionError:
+            # "setcpv recursion detected": another thread does this at the same moment
+            if time.monotonic() > end:
+                raise
+            time.sleep(0.001)
+        except (OSError, FileNotFound, OperationNotPermitted, PermissionDenied) as e:
+            # e.g. an overlay with an ebuild that is a directory. The error would
+            # stop the search for upgrades, and then the other ones are not found
+            debug.dprint("PORTAGELIB: xmatch(); '%s': %s" % (args[1], e))
+            return '' if args[0].startswith("bestmatch") else []
     # return a copy if it is a list, portage caches the original
     return result if isinstance(result, str) else list(result or [])
 
