@@ -298,15 +298,20 @@ def test_output_that_takes_long_to_show(window, monkeypatch):
     assert "completed" in lines[3001]
 
 
-def test_command_that_is_added_before_all_output_is_shown(window, tmp_path):
+def test_command_that_is_added_before_all_output_is_shown(window, monkeypatch, tmp_path):
     """the last command was started again, because it was not running anymore"""
+    from porthole.terminal import terminal
+
     log = tmp_path / "log"
     manager = window.process_manager
-    window.setup_command("first", "echo first >> '%s'; for i in $(seq 4000); do printf '\\033[31m%%s ' $i; done" % log,
-                         run_anyway=True)
-    wait_for(lambda: log.exists() and not manager.reader.process_running, 30)
-    assert not manager.task_completed
-    window.setup_command("second", "echo second >> '%s'" % log, run_anyway=True)
+    with monkeypatch.context() as patch:
+        patch.setattr(terminal, "TIME_SLICE", -1)  # no time to show anything
+        window.setup_command("first", "echo first | tee -a '%s'" % log, run_anyway=True)
+        wait_for(lambda: log.exists() and not manager.reader.process_running, 30)
+        run_for(0.3)
+        assert not manager.task_completed
+        window.setup_command("second", "echo second >> '%s'" % log, run_anyway=True)
+        run_for(0.3)
     wait_for(lambda: "second" in log.read_text(), 60)
     run_for(0.5)
     window.process_manager.window.hide()
