@@ -136,3 +136,60 @@ def test_git_changelog(portagelib, tmp_path):
     log = read_git_log(str(tmp_path), "a/b")
     assert "Me:\n  a/b: new package\n\n  More about it" in log
     assert "a/c" not in log
+
+
+@pytest.mark.parametrize("option", ["uploadpack", "ssh", "ext", "alias"])
+def test_git_changelog_runs_no_other_program(portagelib, tmp_path, option):
+    """the .git directory of an overlay has a configuration file, that must not
+       be able to run a program when the user looks at the changes"""
+    import shutil
+    import subprocess
+
+    from porthole.loaders.changelog import read_git_log
+
+    if not shutil.which("git"):
+        pytest.skip("git is not installed")
+
+    def git(directory, *args):
+        subprocess.run(["git", "-c", "user.name=Me", "-c", "user.email=me@example.org", *args], cwd=directory, check=True)
+
+    source, overlay, started = tmp_path / "source", tmp_path / "overlay", tmp_path / "started"
+    program = tmp_path / "program"
+    program.write_text("#!/bin/sh\ntouch '%s'\nexit 1\n" % started)
+    program.chmod(0o755)
+    (source / "a" / "b").mkdir(parents=True)
+    (source / "a" / "b" / "x.ebuild").touch()
+    git(source, "init", "-q")
+    git(source, "config", "uploadpack.allowFilter", "true")
+    git(source, "add", ".")
+    git(source, "commit", "-q", "-m", "new package")
+    # this one does not have the directories, git gets them when it needs them
+    git(tmp_path, "clone", "-q", "--no-checkout", "--filter=tree:0", source.as_uri(), str(overlay))
+    if option == "uploadpack":
+        git(overlay, "config", "remote.origin.uploadpack", str(program))
+    elif option == "ssh":
+        git(overlay, "config", "remote.origin.url", "ssh://example.org/x")
+        git(overlay, "config", "core.sshCommand", str(program))
+    elif option == "ext":
+        git(overlay, "config", "remote.origin.url", "ext::%s" % program)
+        git(overlay, "config", "protocol.ext.allow", "always")
+    else:
+        git(overlay, "config", "remote.origin.vcs", "x")
+        git(overlay, "config", "protocol.x.allow", "always")
+        git(overlay, "config", "alias.remote-x", "!" + str(program))
+    read_git_log(str(overlay), "a/b")
+    assert not started.exists()
+
+
+def test_git_changelog_with_control_characters(portagelib, monkeypatch):
+    import subprocess
+
+    from porthole.loaders import changelog
+
+    log = "2026-01-02\x1fMe\x1fone\x1etwo\n\x1e\n2026-01-01\x1fMe\x1fthree\n\x1e\n"
+    monkeypatch.setattr(changelog.shutil, "which", lambda name: name)
+    monkeypatch.setattr(changelog.os.path, "exists", lambda path: True)
+    monkeypatch.setattr(changelog.subprocess, "run", lambda args, **kwargs: subprocess.CompletedProcess(
+        args, 0, stdout="false\n" if "rev-parse" in args else log))
+    text = changelog.read_git_log("/overlay", "a/b")
+    assert "one" in text and "three" in text

@@ -52,7 +52,7 @@ class SimpleTerminal:
         password = ask_password(self.command)
         if password is None:
             self.reader.write("\x03")  # control-C
-        else:
+        elif self.reader.waiting_for_password():  # it could have stopped while the dialog was open
             self.reader.write(password + "\n")
 
     def cleanup(self):

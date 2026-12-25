@@ -48,6 +48,14 @@ ATOM = "{http://www.w3.org/2005/Atom}"
 TIMEOUT = 20  # seconds
 MAX_SIZE = 2 ** 20  # bytes
 GIT_COMMITS = 50
+# A clone can leave out a part of the history, git downloads that when it needs it.
+# The configuration of the repository decides how, and that can be any program.
+# It belongs to the overlay, so looking at the changes must not do this.
+GIT_ENVIRONMENT = {
+    "GIT_NO_LAZY_FETCH": "1",
+    "GIT_ALLOW_PROTOCOL": "",  # for git versions that do not know the other one
+    "GIT_TERMINAL_PROMPT": "0",
+}
 # wait before downloading, the user could be browsing through the packages
 DELAY = 400  # milliseconds
 
@@ -125,7 +133,8 @@ def read_git_log(repository, name):
         return ''
     def git(*args):
         return subprocess.run(["git", "-C", repository, *args], stdin=subprocess.DEVNULL, capture_output=True,
-                              check=True, encoding="utf-8", errors="replace", timeout=TIMEOUT).stdout
+                              check=True, encoding="utf-8", errors="replace", timeout=TIMEOUT,
+                              env={**os.environ, **GIT_ENVIRONMENT}).stdout
     try:
         if git("rev-parse", "--is-shallow-repository").strip() != "false":
             return ''
@@ -134,7 +143,9 @@ def read_git_log(repository, name):
     except (OSError, subprocess.SubprocessError) as e:
         debug.dprint("CHANGELOG: read_git_log(); %s" % e)
         return ''
-    return "\n\n".join(format_change(*entry.strip().split("\x1f", 2)) for entry in log.split("\x1e") if entry.strip())
+    entries = [entry.strip("\n").split("\x1f", 2) for entry in log.split("\x1e")]
+    # a message can have these characters too, leave out what is after it
+    return "\n\n".join(format_change(*entry) for entry in entries if len(entry) == 3)
 
 def download(url):
     request = urllib.request.Request(url, headers={"User-Agent": "Porthole/" + version})

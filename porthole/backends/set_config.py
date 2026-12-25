@@ -69,8 +69,7 @@ def make_conf_file(property=''):
     files = []
     for dirpath, dirnames, filenames in os.walk(path):
         dirnames[:] = [d for d in dirnames if not d.startswith('.')]
-        files += [os.path.join(dirpath, f) for f in filenames
-                  if not f.startswith('.') and not f.endswith(('~', '.bak'))]
+        files += [os.path.join(dirpath, f) for f in filenames if not f.startswith('.') and not f.endswith('~')]
     files.sort()
     for filename in reversed(files):  # portage uses the last definition
         if MakeConf(filename).has_property(property):
@@ -98,17 +97,21 @@ def get_configlines(filename):
         if the file did not exist then it initializes the list with a creation header"""
     if os.path.exists(filename):
         with open(filename, encoding='utf-8', errors='surrogateescape') as configfile:
-            return configfile.read().splitlines()
+            # splitlines() also splits at characters that do not end a line for
+            # portage, the rest of a comment would become an entry
+            lines = configfile.read().split('\n')
+            return lines if lines[-1] else lines[:-1]
     dprint("SET_CONFIG: get_configlines(); new file: %s" % filename)
     return header(filename)
 
-def write_file(filename, text):
-    """ replace the contents of the file, either completely or not at all """
+def write_file(filename, text, original=None):
+    """ replace the contents of the file, either completely or not at all. It
+        keeps its owner and mode, or gets those of the original """
     filename = os.path.realpath(filename)  # do not replace a link by a file
     directory = os.path.dirname(filename)
     os.makedirs(directory, exist_ok=True)
     try:
-        info = os.stat(filename)
+        info = os.stat(original or filename)
     except FileNotFoundError:
         info = None
     fd, tempname = tempfile.mkstemp(prefix='.porthole-', dir=directory)
@@ -247,7 +250,8 @@ def set_make_conf(property, add=(), remove=(), replace=''):
     e.g. set_make_conf('USE', add=['gtk', 'gtk2'], remove=['-gtk', '-gtk2'])
     e.g. set_make_conf('PORTAGE_NICENESS', replace='15')
 
-    Returns True if successful, the old file is saved with a .bak extension.
+    Returns True if successful, the old file is saved with a .bak extension,
+    or .bak~ if make.conf is a directory.
     """
     dprint("SET_CONFIG: set_make_conf()")
     if not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', property):
@@ -326,7 +330,11 @@ class MakeConf:
                 content += '\n'
             content += new + '\n'
         if os.path.exists(self.path):
-            write_file(self.path + '.bak', self.data)
+            copy = self.path + '.bak'
+            if os.path.isdir(os.path.join(config_dir(), 'make.conf')):
+                copy += '~'  # portage reads all the other files in it, the old values would win
+            # there can be a password in it
+            write_file(copy, self.data, original=self.path)
         write_file(self.path, content)
         self.data = content
 

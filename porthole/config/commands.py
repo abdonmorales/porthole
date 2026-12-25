@@ -34,7 +34,7 @@ DEFAULTS = {
         "unmerge": "emerge --unmerge",
         "world": "@world",
     },
-    # an option that is empty is left out
+    # an option that is empty is left out, except pretend
     "options": {
         "pretend": "--pretend",
         "fetch": "--fetchonly",
@@ -65,7 +65,8 @@ class Commands:
         for section, values in DEFAULTS.items():
             for key, value in values.items():
                 found = parser.get(section, key, fallback=value).strip()
-                if section == "commands" and not found:
+                # without pretend the command would change the system
+                if not found and (section == "commands" or key == "pretend"):
                     found = value
                 setattr(self, key, " ".join(found.split()))
         # [[command, label], ...]

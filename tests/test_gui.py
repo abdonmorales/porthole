@@ -190,6 +190,26 @@ def test_output_does_not_get_the_password(window):
     assert "Password: " in output and "secret" not in output and "****" not in output
 
 
+def test_password_that_is_too_late(window, monkeypatch):
+    """the command stopped waiting for the password while the dialog was open"""
+    from porthole.readers import process_reader
+    from porthole.terminal import terminal
+
+    waiting = [True]
+
+    def ask_password(*args):
+        waiting.clear()
+        return "secret"
+
+    monkeypatch.setattr(process_reader, "asks_for_password", lambda process, fd: bool(waiting))
+    monkeypatch.setattr(terminal, "ask_password", ask_password)
+    output = run_and_wait(window, "bash -c 'printf \"sudo\\nPassword: \"; read -t 2 x; echo got $x'")
+    window.process_manager.window.hide()
+    assert not waiting  # it did ask
+    assert "got" in output and "secret" not in output and "****" not in output
+    assert window.process_manager.password is None
+
+
 def test_window_stays_usable_with_a_lot_of_output(window):
     from gi.repository import GLib
 

@@ -25,6 +25,18 @@
 
     * The German, French, Italian, Polish, Russian and Vietnamese translations are complete.
 
+    * Security: the copy that Porthole makes of make.conf before it changes it, make.conf.bak, was
+      readable by all users even if make.conf was not.  There can be a password in it.
+
+    * Security: the password is not sent to the terminal if the command stopped waiting for it
+      while the password dialog was open.
+
+    * Changes to make.conf are used if it is a directory.  Portage also read the copy of the old
+      file in it.
+
+    * A special line separator in a comment, for example in package.unmask, does not turn the rest
+      of the comment into an entry when Porthole changes the file.
+
 0.8.0:
     * The timer of the terminal queue works.  It starts the queue and pauses it again at the times
       that you set.

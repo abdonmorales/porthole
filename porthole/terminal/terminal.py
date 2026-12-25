@@ -744,6 +744,9 @@ class ProcessManager:
             self.term.append(TAB_PROCESS, '^C')
             # reset resume to false since emerge had not been called yet
             self.set_resume(False)
+        elif not self.reader.waiting_for_password():
+            # the command went on without it, another program would get the password
+            debug.dprint("TERMINAL: do_password_popup: the process does not wait for the password anymore")
         else:
             self.password = password
             self.forward_password()

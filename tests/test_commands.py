@@ -34,6 +34,11 @@ def test_files(load):
     assert commands.sync == [["mysync --all", "My Sync"]]
 
 
+def test_pretend_is_never_left_out(load):
+    """without the option "Pretend" would merge or unmerge the package"""
+    assert load("[options]\npretend =\n").options("pretend") == " --pretend "
+
+
 def test_file_with_an_error(load):
     assert load("emerge = x\n").emerge == "emerge"
 

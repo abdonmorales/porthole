@@ -148,3 +148,18 @@ def test_control_characters_in_preferences(tmp_path):
     dom.additem("/window/history", "ls \x1b[A\x00é")
     dom.save(path)
     assert XMLManager(path).getitem("/window/history") == "ls [Aé"
+
+
+@pytest.mark.parametrize("waiting, expected", [(True, ["secret\n"]), (False, [])])
+def test_password_for_the_simple_terminal(prefs, monkeypatch, waiting, expected):
+    """the command can stop waiting for the password while the dialog is open"""
+    from types import SimpleNamespace
+
+    from porthole.dialogs import password
+    from porthole.sterminal import SimpleTerminal
+
+    written = []
+    monkeypatch.setattr(password, "ask_password", lambda command: "secret")
+    reader = SimpleNamespace(write=written.append, waiting_for_password=lambda: waiting)
+    SimpleTerminal.get_password(SimpleNamespace(command="sudo true", reader=reader))
+    assert written == expected
