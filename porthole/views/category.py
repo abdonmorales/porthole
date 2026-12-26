@@ -91,6 +91,11 @@ class CategoryView(CommonTreeView):
         # save current selection as last selected
         self.last_category = category
 
+    def clear(self):
+        """ Clear the category tree """
+        self.last_category = None
+        CommonTreeView.clear(self)
+
     def populate(self, categories, _sort = True, counts = None):
         """Fill the category tree."""
         self.clear()

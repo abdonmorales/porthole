@@ -34,17 +34,28 @@ import threading
 import time
 
 from porthole.utils import debug
+from porthole.utils.utils import split_root_prefix
 
 # the password prompts of sudo, doas, pkexec and su
 PASSWORD_PROMPT = re.compile(r"(^|.*\s)password( for \S+)?: ?$", re.IGNORECASE)
+
+# a command that could ask for one, but not e.g. "emerge --pretend app-admin/sudo".
+# That runs parts of the ebuilds as the user, and they could start sudo too.
+PASSWORD_COMMAND = re.compile(r"""(^|[\s;&|(`"'])(/usr/bin/|/bin/)?(sudo|sudo-rs|doas|pkexec|su)($|[\s;&|)`"'])""")
 
 # the programs that ask for them, as in /proc/<pid>/comm (15 characters)
 PASSWORD_TOOLS = ("sudo", "sudo-rs", "doas", "su", "pkexec")
 POLKIT_HELPER = "polkit-agent-he"
 
+# the number of processes that command_started() looks at
+MAX_PROCESSES = 100000
+
 # do not get too far ahead of the GUI
 FILE_CHUNK = 8192
 MAX_PENDING = 65536
+
+# seconds between two looks at the processes
+CHECK_INTERVAL = 0.25
 
 
 def spawn(command, env):
@@ -80,30 +91,70 @@ def read_processes(proc="/proc"):
             continue
     return processes
 
-def password_tool_waiting(pid, processes, uid):
-    """returns True if one of the PASSWORD_TOOLS was started by the process,
-       and has not started the command that it has to run as another user yet"""
+def password_tools(pid, processes, uid):
+    """returns {pid: set of the pids of its children} for the PASSWORD_TOOLS
+       that were started by the process. A tool that waits for a password has no
+       children, they are the command that it runs as another user."""
+    tools = {}
     todo = [pid]
     while todo:
         pid = todo.pop()
         name, ruid, euid = processes[pid][1:]
-        children = [child for child, info in processes.items() if info[0] == pid]
+        children = {child for child, info in processes.items() if info[0] == pid}
         if name in PASSWORD_TOOLS and euid == 0:
             # pkexec has a helper that checks the password. Any other child is the
             # command, or the second sudo process that sudo runs the command from.
-            if all(name == "pkexec" and processes[child][1] == POLKIT_HELPER for child in children):
-                return True
+            tools[pid] = {child for child in children if name != "pkexec" or processes[child][1] != POLKIT_HELPER}
         elif ruid == euid == uid:
             todo += children
         # else it is a command that already runs as another user, do not trust
         # anything that it starts
+    return tools
+
+def is_hidden(pid):
+    """returns True if /proc hides the process (hidepid)"""
+    try:
+        with open("/proc/%d/status" % pid, encoding='utf-8', errors='replace') as f:
+            f.read(1)
+    except OSError:
+        return True
     return False
 
-def asks_for_password(process, fd):
+def last_pid():
+    """returns the pid of the process that was started last"""
+    with open("/proc/loadavg", encoding='ascii') as f:
+        return int(f.read().split()[-1])
+
+def command_started(pid):
+    """returns True if the hidden process with that pid, a password tool, has
+       started its command. /proc does not show the processes of other users
+       with its hidepid option, but the kernel still tells which processes are
+       in a session, and if they may get a signal from the user. A tool that
+       asks for the password was started by the user, so that is allowed."""
+    try:
+        os.kill(pid, 0)
+        last = last_pid()
+    except (OSError, ValueError):  # the command has replaced the tool
+        return True
+    if not pid <= last < pid + MAX_PROCESSES:
+        return True  # it is not possible to tell, so do not trust it
+    for child in range(pid + 1, last + 1):
+        try:
+            if os.getsid(child) == pid:
+                os.kill(child, 0)
+        except ProcessLookupError:
+            continue
+        except OSError:
+            return True
+    return False
+
+def asks_for_password(process, fd, trusted=False, finished=()):
     """returns True if it is really sudo or a similar program that waits for a
        password in the terminal. The output alone does not say that: anything
        that a package prints while it is built is shown in the terminal too, and
-       it must not get the password of the user by printing a prompt."""
+       it must not get the password of the user by printing a prompt.
+       A command is trusted if it does not run anything from a package.
+       finished has the pids of the tools that have already run their command."""
     try:
         attributes = termios.tcgetattr(fd)
     except (OSError, termios.error):
@@ -112,10 +163,16 @@ def asks_for_password(process, fd):
         return False
     processes = read_processes()
     if process.pid in processes:
-        return password_tool_waiting(process.pid, processes, os.getuid())
+        tools = password_tools(process.pid, processes, os.getuid())
+        return any(not children and tool not in finished for tool, children in tools.items())
     # /proc hides the processes of other users (hidepid). sudo is still in the
-    # line mode when it asks, but not anymore when the command runs.
-    return process.poll() is None and bool(attributes[3] & termios.ICANON)
+    # line mode when it asks, but not anymore when the command runs. The others
+    # do not change the mode. su runs the command in a new session, so there is
+    # no way to see that: the user has to type the password in the terminal.
+    if process.poll() is not None:
+        return False
+    return trusted or (bool(attributes[3] & termios.ICANON) and split_root_prefix(process.args[-1])[0] != ''
+                       and process.pid not in finished and not command_started(process.pid))
 
 
 class ProcessOutputReader(threading.Thread):
@@ -128,6 +185,13 @@ class ProcessOutputReader(threading.Thread):
         self.dispatcher = dispatcher
         # called when the process asks for a password
         self.password_callback = None
+        # the commands do not run anything that comes from a package
+        self.trusted = False
+        # see check_tools()
+        self.needs_check = True
+        self.tools = {}
+        self.finished_tools = set()
+        self.next_check = 0
         # set by start_process()
         self.process_running = False
         self.process = None
@@ -151,6 +215,11 @@ class ProcessOutputReader(threading.Thread):
         self.process = process
         self.fd = fd
         self.exit_status = None
+        # looking at the processes takes too long to do it for nothing
+        self.needs_check = PASSWORD_COMMAND.search(process.args[-1]) is not None
+        self.tools = {}
+        self.finished_tools = set()
+        self.next_check = 0
         self.process_running = True
         self.wakeup.set()
 
@@ -181,7 +250,31 @@ class ProcessOutputReader(threading.Thread):
     def waiting_for_password(self):
         """returns True if the process can be trusted with a password"""
         with self.lock:
-            return self.fd is not None and asks_for_password(self.process, self.fd)
+            return (self.fd is not None
+                    and asks_for_password(self.process, self.fd, self.trusted, self.finished_tools))
+
+    def check_tools(self):
+        """remember which of the PASSWORD_TOOLS have started their command.
+           When the command is done then the tool looks like one that still has
+           to start it, until it ends too. A program that the command has left
+           behind could read a password that is sent to the terminal then."""
+        if self.trusted or not self.needs_check or time.monotonic() < self.next_check:
+            return
+        self.next_check = time.monotonic() + CHECK_INTERVAL
+        pid = self.process.pid
+        if pid in self.finished_tools or any(os.path.exists("/proc/%d" % tool) for tool in self.finished_tools):
+            return  # it is still running
+        if is_hidden(pid):
+            tools = {pid: {pid} if command_started(pid) else set()}
+        else:
+            processes = read_processes()
+            tools = password_tools(pid, processes, os.getuid()) if pid in processes else {}
+            # pkexec does not start a child for the command, it is replaced by the command
+            self.finished_tools.update(tool for tool in self.tools
+                                       if tool in processes and processes[tool][1] not in PASSWORD_TOOLS)
+        # a child that is gone the next time only was a helper of the tool
+        self.finished_tools.update(tool for tool, children in tools.items() if children & self.tools.get(tool, set()))
+        self.tools = tools
 
     def close(self):
         """close the terminal, a process that still runs gets a hangup signal"""
@@ -208,6 +301,7 @@ class ProcessOutputReader(threading.Thread):
         decoder = codecs.getincrementaldecoder('utf-8')('replace')
         line = ''
         while not self.die:
+            self.check_tools()
             if len(self.string) > MAX_PENDING:
                 time.sleep(0.05)
                 continue

@@ -43,5 +43,8 @@ class CommonTreeView(Gtk.TreeView):
         # get the treemodel
         model = self.get_model()
         if model:
-            # clear it
+            # clear it, without the view. Its cursor would go to each of the rows
+            # that are left, as if the user had clicked on all of them
+            self.set_model(None)
             model.clear()
+            self.set_model(model)

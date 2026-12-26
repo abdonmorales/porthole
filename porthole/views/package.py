@@ -53,6 +53,9 @@ class PackageView(CommonTreeView):
         # the source id of populate_info(), and the row to do next
         self.info_source = None
         self.iter = None
+        # the source id of update_next_package(), and the rows to do
+        self.update_source = None
+        self.changed_rows = []
         self.model = None
         self.current_view = None
         # initialize the treeview
@@ -222,11 +225,13 @@ class PackageView(CommonTreeView):
 
     def stop_info(self):
         """ Stop adding the package info if it is not finished """
-        if self.info_source:
-            GLib.source_remove(self.info_source)
-        self.info_source = None
+        for source in (self.info_source, self.update_source):
+            if source:
+                GLib.source_remove(source)
+        self.info_source = self.update_source = None
         self.model = None
         self.iter = None
+        self.changed_rows = []
 
     def clear(self):
         """ Clear current view """
@@ -426,7 +431,7 @@ class PackageView(CommonTreeView):
         self.stop_info()
         if not packages:
             debug.dprint("VIEWS: clearing package view model")
-            self.get_model().clear()
+            CommonTreeView.clear(self)
             return
         if locate_name:
             debug.dprint("VIEWS: Selecting " + str(locate_name))
@@ -436,7 +441,7 @@ class PackageView(CommonTreeView):
             debug.dprint("VIEWS: populate(); FAILED TO GET model!!!!!!")
             return
         self.disable_column_sort()
-        model.clear()
+        CommonTreeView.clear(self)
         names = utilities.sort(list(packages.keys()))
         path = None
         locate_count = 0
@@ -475,11 +480,7 @@ class PackageView(CommonTreeView):
         if iter:
             package = model.get_value(iter, MODEL_ITEM["package"])
             if package:
-                try:
-                    self.set_package_info(model, iter, package)
-                except Exception as e:  # e.g. an error in an ebuild, go on with the next one
-                    debug.dprint("VIEWS: populate_info(): failed for '%s': %s: %s"
-                                 % (package.full_name, type(e).__name__, e))
+                self.update_row(model, iter, package)
             self.iter = model.iter_next(iter)
             return True # will be called again
         # reached last iter
@@ -488,6 +489,33 @@ class PackageView(CommonTreeView):
         self.enable_column_sort()
         debug.dprint("VIEWS: populate_info(); Package info populated")
         return False # will not be called again
+
+    def update_packages(self, names):
+        """ Set the info again in the rows of these packages """
+        model = self.get_model()
+        for row in model or ():
+            package = row[MODEL_ITEM["package"]]
+            if package and package.full_name in names:
+                package.forget_info()
+                self.changed_rows.append((model, row.iter, package))
+        if self.changed_rows and not self.update_source:
+            self.update_source = GLib.idle_add(self.update_next_package)
+
+    def update_next_package(self):
+        """ Set the info in one of the changed rows, returns False after the last one """
+        if self.changed_rows:
+            self.update_row(*self.changed_rows.pop(0))
+            return True # will be called again
+        self.update_source = None
+        return False
+
+    def update_row(self, model, iter, package):
+        """ Set the info about the package in its row, if it is possible to get it """
+        try:
+            self.set_package_info(model, iter, package)
+        except Exception as e:  # e.g. an error in an ebuild, go on with the next one
+            debug.dprint("VIEWS: update_row(): failed for '%s': %s: %s"
+                         % (package.full_name, type(e).__name__, e))
 
     def set_package_info(self, model, iter, package):
         """ Set the info about the package in its row """
@@ -507,7 +535,8 @@ class PackageView(CommonTreeView):
         else:
             recommended = "masked" # hard masked - don't display
         model.set_value(iter, MODEL_ITEM["recommended"], recommended)
-        model.set_value(iter, MODEL_ITEM["description"], package.get_properties().description)
+        # a very long one makes every movement in the list slow
+        model.set_value(iter, MODEL_ITEM["description"], utils.shorten(package.get_properties().description, 300))
         model.set_value(iter, MODEL_ITEM["size"], package.get_size())
 
     def mark_testing(self, package, ebuild):

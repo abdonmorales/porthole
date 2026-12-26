@@ -178,6 +178,10 @@ def get_treeview_selection( treeview, num = None):
                 selection = model.get_value(iter, num)
         return selection
 
+def shorten(text, length):
+    """returns the text for a label or a dialog that has to fit on the screen"""
+    return text if len(text) <= length else text[:length] + "..."
+
 def get_user_home_dir():
     """Return the path to the current user's home dir"""
     return pwd.getpwuid(os.getuid())[5]
@@ -195,6 +199,11 @@ def environment():
     return env
 
 
+# the part of emerge.log that is read, from its end (bytes). The log belongs to
+# the user that runs the builds, so there can be anything in it.
+MAX_LOG_SIZE = 64 * 2 ** 20
+MAX_LOG_LINE = 1000
+
 class BadLogFile(Exception):
     """ Raised when we encounter errors parsing the log file."""
 
@@ -207,13 +216,14 @@ def estimate(package_name, log_file_name="/var/log/emerge.log"):
 
         When unable to determine an average, the function returns None. """
     # e.g. "1600000000:  >>> emerge (1 of 2) sys-libs/zlib-1.3 to /"
-    pattern = re.compile(r"^(\d+):\s+(>>>|::: completed) emerge \(\d+ of \d+\) ([^/\s]+/%s-\d\S*)"
+    pattern = re.compile(r"^(\d{1,10}):\s+(>>>|::: completed) emerge \(\d+ of \d+\) ([^/\s]+/%s-\d\S*)"
                          % re.escape(package_name))
     started = {}  # start time of the merges that have not finished yet
     durations = []
     try:
-        with open(log_file_name, encoding='utf-8', errors='replace') as log_file:
-            for line in log_file:
+        with open(log_file_name, 'rb') as log_file:
+            log_file.seek(max(0, os.fstat(log_file.fileno()).st_size - MAX_LOG_SIZE))
+            for line in iter(lambda: log_file.readline(MAX_LOG_LINE).decode('utf-8', 'replace'), ''):
                 match = pattern.match(line)
                 if not match:
                     continue

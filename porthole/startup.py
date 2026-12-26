@@ -66,8 +66,11 @@ def import_error(e):
 def writable_dir(system_dir, name):
     """returns system_dir if it is usable (it is created if needed), or else
        a directory with that name in the user's ~/.porthole directory"""
-    for path in (system_dir, os.path.join(os.path.expanduser("~"), ".porthole", name)):
+    user_dir = os.path.join(os.path.expanduser("~"), ".porthole")
+    for path in (system_dir, os.path.join(user_dir, name)):
         try:
+            if path != system_dir:  # other users have no business there
+                os.makedirs(user_dir, 0o700, exist_ok=True)
             os.makedirs(path, exist_ok=True)
         except OSError as e:
             error = e

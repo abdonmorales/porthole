@@ -68,6 +68,12 @@ class Package:
         return False
 
 
+    def forget_info(self):
+        """Forget what was read from the ebuilds, it is read again when it is needed"""
+        self.properties = {}
+        self.latest_ebuild = self.best_ebuild = self.hard_masked = self.hard_masked_nocheck = None
+        self.size = self.upgradable = self.dep_upgradable = None
+
     def update_info(self):
         """Update the package info"""
         if self.full_name == _("None"):

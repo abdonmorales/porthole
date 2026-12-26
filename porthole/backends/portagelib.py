@@ -27,6 +27,7 @@
 
 import os
 import sys
+import traceback
 from gettext import gettext as _
 
 from porthole.backends import set_config
@@ -39,9 +40,17 @@ from porthole.utils.dispatcher import Dispatcher
 try:
     import portage
     import portage.const as portage_const
-    from _emerge.actions import load_emerge_config
     from portage.dep import Atom, match_from_list, use_reduce
-    from portage.exception import InvalidAtom, InvalidDependString, PortageException
+    from portage.exception import (
+        FileNotFound,
+        InvalidAtom,
+        InvalidDependString,
+        OperationNotPermitted,
+        PermissionDenied,
+        PortageException,
+    )
+
+    from porthole.backends.portdb import LimitedPortdb, RepositoryError, check_repositories, usable_file
 except ImportError as e:
     sys.exit(_('Could not find portage module.\n'
          'Are you sure this is a Gentoo system?') + '\n%s' % e)
@@ -51,6 +60,14 @@ debug.dprint("PORTAGELIB: portage version = " + portage.VERSION)
 
 # the variables with the dependencies of a package
 DEPEND_KEYS = ("RDEPEND", "PDEPEND", "IDEPEND", "DEPEND", "BDEPEND")
+
+# the part of an ebuild variable that is used, an ebuild in the Gentoo repository
+# has at most a few hundred words in the ones that porthole shows
+MAX_WORDS = 2000
+MAX_LENGTH = 65536  # characters
+# the longest reason in the Gentoo repository has 30 lines with 1094 characters
+MAX_REASON_LINES = 30
+MAX_REASON_LENGTH = 1500
 
 
 def run_set_config(callback=None, **options):
@@ -97,7 +114,10 @@ def set_make_conf(property, add='', remove='', replace='', callback=None):
 def reload_portage():
     """reload portage's configuration, needed to notice changes in its files"""
     debug.dprint('PORTAGELIB: reloading portage')
-    settings.reset()
+    try:
+        settings.reset()
+    except RepositoryError as e:  # go on with the old settings
+        print("!!! porthole: %s" % e, file=sys.stderr)
 
 def split_atom_pkg( pkg ):
     """Extract [category/package, atoms, version] from some ebuild identifier"""
@@ -245,7 +265,13 @@ def xmatch(*args, **kwargs):
         except PortageException as e:
             debug.dprint("PORTAGELIB: xmatch(); no match for '%s': %s" % (args[1], e))
             return []
-    result = settings.portdb.xmatch(*args, **kwargs)
+    try:
+        result = settings.portdb.xmatch(*args, **kwargs)
+    except (OSError, FileNotFound, OperationNotPermitted, PermissionDenied) as e:
+        # e.g. an overlay with an ebuild that is a directory. The error would
+        # stop the search for upgrades, and then the other ones are not found
+        debug.dprint("PORTAGELIB: xmatch(); '%s': %s" % (args[1], e))
+        return '' if args[0].startswith("bestmatch") else []
     # return a copy if it is a list, portage caches the original
     return result if isinstance(result, str) else list(result or [])
 
@@ -329,10 +355,18 @@ def get_archlist():
 
 def get_masking_reason(ebuild):
     """Strips trailing \\n from, and returns the masking reason given by portage"""
-    reason, location = portage.getmaskingreason(ebuild, settings=settings.settings,
-                                                portdb=settings.portdb, return_location=True)
+    try:
+        reason, location = portage.getmaskingreason(ebuild, settings=settings.settings,
+                                                    portdb=settings.portdb, return_location=True)
+    except (AttributeError, KeyError, PortageException) as e:  # the ebuild has an error
+        debug.dprint("PORTAGELIB: get_masking_reason(); '%s': %s" % (ebuild, e))
+        reason = None
     if not reason:
         return _('No masking reason given')
+    # it is shown in a dialog, the user has to see what is below it
+    shown = "\n".join(reason.split("\n")[:MAX_REASON_LINES])[:MAX_REASON_LENGTH]
+    if len(shown) < len(reason.rstrip("\n")):
+        reason = shown + "...\n"
     if location is not None:
         reason += "in file: " + location
     return reason.rstrip("\n")
@@ -356,6 +390,10 @@ def get_size(mycpv):
     ebuild, tree = settings.portdb.findname2(mycpv)
     if not ebuild:
         return ''
+    manifest = os.path.join(os.path.dirname(ebuild), "Manifest")
+    if os.path.lexists(manifest) and not usable_file(manifest):
+        debug.dprint("PORTAGELIB: get_size; can not use '%s'" % manifest)
+        return "Unknown (missing digest)"
     try:
         files = settings.portdb.getFetchMap(mycpv, mytree=tree)
         repo = settings.portdb.repositories.get_repo_for_location(tree)
@@ -366,6 +404,13 @@ def get_size(mycpv):
         return "Unknown (missing digest)"
     return f"{size // 1024:,} kB"
 
+def limit_value(value):
+    """Returns the value of an ebuild variable, without the end if it has so many
+       words that it would take minutes to show them"""
+    if len(value) <= MAX_WORDS:
+        return value
+    return ' '.join(value[:MAX_LENGTH].split()[:MAX_WORDS])
+
 def get_properties(ebuild):
     """Get all ebuild variables in one chunk."""
     ebuild = str(ebuild or '')
@@ -375,7 +420,8 @@ def get_properties(ebuild):
     for dbapi in (settings.portdb, settings.vartree.dbapi):
         try:
             if dbapi.cpv_exists(ebuild):
-                return Properties(dict(zip(settings.keys, dbapi.aux_get(ebuild, portage.auxdbkeys), strict=True)))
+                values = map(limit_value, dbapi.aux_get(ebuild, portage.auxdbkeys))
+                return Properties(dict(zip(settings.keys, values, strict=True)))
         except (OSError, KeyError, PortageException) as e: # Sync being performed may delete files
             debug.dprint(" * PORTAGELIB: get_properties(): %s: %s" % (ebuild, e))
     return Properties()
@@ -405,7 +451,7 @@ def get_package_file(full_name, name):
        then it is the one from the repository with the highest priority"""
     for tree in reversed(settings.portdb.porttrees):
         path = os.path.join(tree, full_name, name)
-        if os.path.exists(path):
+        if usable_file(path):
             return path
     return ''
 
@@ -439,18 +485,51 @@ def get_installed_list():
     return settings.vartree.dbapi.cp_all()
 
 
+def load_trees():
+    """Returns portage's databases. emerge has a function for it too, but that also loads
+       the package sets of all repositories. Porthole does not use them, and a set can
+       consist of a file without an end or of all files of the computer.
+       Raises RepositoryError if portage can't read them"""
+    options = {option: os.environ.get(name) for option, name in (
+        ("config_root", "PORTAGE_CONFIGROOT"), ("target_root", "ROOT"), ("sysroot", "SYSROOT"), ("eprefix", "EPREFIX"))}
+    try:
+        trees = portage.create_trees(**options)
+        for root_trees in trees.values():
+            root_trees["vartree"].settings._init_dirs()
+    except Exception as e:  # there is something in a repository that portage does not expect
+        traceback.print_exc()
+        raise RepositoryError(_("Portage can't read its configuration or one of the repositories, "
+                                "emerge will not work either:\n%s") % utils.shorten(str(e), 500)) from e
+    return trees[trees._target_eroot]
+
+
 class PortageSettings:
     """portage's settings and databases"""
     def __init__(self):
         # lower case is nicer
         self.keys = [key.lower() for key in portage.auxdbkeys]
+        self.portdb = None
+        self.ready_callback = None
         self.reset()
+
+    def set_ready_callback(self, callback):
+        """The callback gets the names of packages when there is more known about them
+           than before. It took too long to wait for that when they were displayed"""
+        self.ready_callback = callback
+
+    def report_ready(self, names):
+        if self.ready_callback:
+            self.ready_callback(names)
 
     def reset(self):
         """reset remaining run once variables after a sync or other mods"""
         debug.dprint("PORTAGELIB: Settings.reset();")
-        self.settings, self.trees = load_emerge_config()[:2]
-        trees = self.trees[self.settings['EROOT']]
+        check_repositories()
+        trees = load_trees()
+        self.settings = trees["vartree"].settings
+        if self.portdb:
+            self.portdb.close()
+        LimitedPortdb.limit(trees["porttree"].dbapi, self.report_ready)
         self.portdb = trees["porttree"].dbapi
         self.vartree = trees["vartree"]
         # the main repository
@@ -476,4 +555,7 @@ class PortageSettings:
     def get_world(self):
         return self._world
 
-settings = PortageSettings()
+try:
+    settings = PortageSettings()
+except RepositoryError as e:
+    sys.exit(str(e))

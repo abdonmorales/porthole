@@ -1,4 +1,4 @@
-# Porthole 1.0.0
+# Porthole 1.0.1
 
 [![CI](https://github.com/abdonmorales/porthole/actions/workflows/ci.yml/badge.svg)](https://github.com/abdonmorales/porthole/actions/workflows/ci.yml)
 
@@ -7,6 +7,10 @@ Porthole is a GTK-based frontend for Portage (the Gentoo package management syst
 Porthole is released under the GPL v2, see [COPYING](COPYING).
 
 Porthole is partially based on an earlier program called gportage, which has been discontinued in favour of Porthole.
+
+## What's New in 1.0.1
+
+This version fixes security problems. Most important, the output of a package that is being built could get your doas password on systems that hide the processes of other users (`hidepid`), and packages from an untrusted overlay could freeze Porthole or fill the memory.
 
 ## What's New in 1.0.0
 
@@ -51,12 +55,12 @@ echo "local" > /var/db/repos/local/profiles/repo_name
 printf '[local]\nlocation = /var/db/repos/local\n' > /etc/portage/repos.conf/local.conf
 ```
 
-Download `porthole-1.0.0.ebuild` from the [Releases](https://github.com/abdonmorales/porthole/releases) page and add it to the overlay:
+Download `porthole-1.0.1.ebuild` from the [Releases](https://github.com/abdonmorales/porthole/releases) page and add it to the overlay:
 
 ```bash
 mkdir -p /var/db/repos/local/app-portage/porthole
-cp porthole-1.0.0.ebuild /var/db/repos/local/app-portage/porthole/
-ebuild /var/db/repos/local/app-portage/porthole/porthole-1.0.0.ebuild manifest
+cp porthole-1.0.1.ebuild /var/db/repos/local/app-portage/porthole/
+ebuild /var/db/repos/local/app-portage/porthole/porthole-1.0.1.ebuild manifest
 ```
 
 The ebuild has the testing keyword (`~amd64`, `~x86`). On a stable system, accept it for Porthole:
@@ -91,8 +95,8 @@ python -m venv --system-site-packages ~/porthole-venv
 Same as above, with the source tarball from the [Releases](https://github.com/abdonmorales/porthole/releases) page:
 
 ```bash
-tar xzf porthole-1.0.0.tar.gz
-cd porthole-1.0.0
+tar xzf porthole-1.0.1.tar.gz
+cd porthole-1.0.1
 python -m venv --system-site-packages ~/porthole-venv
 ~/porthole-venv/bin/pip install .
 ~/porthole-venv/bin/porthole

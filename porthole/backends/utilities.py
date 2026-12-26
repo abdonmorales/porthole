@@ -108,17 +108,18 @@ def get_reduced_flags(ebuild):
     """function to get all use flags for an ebuild or package and reduce them to their final setting"""
     from porthole.db import userconfigs  # avoid a circular import problem
     # Check package.use to see if it applies to this ebuild at all
-    package_use_flags = userconfigs.get_user_config('USE', ebuild=ebuild) or []
+    package_use_flags = (userconfigs.get_user_config('USE', ebuild=ebuild) if ebuild else None) or []
     return reduce_flags(portage_lib.settings.SystemUseFlags + package_use_flags)
 
 def abs_flag(flag):
-    if flag[0] in ["+","-"]:
+    if flag[:1] in ["+","-"]:
         return flag[1:]
     else:
         return flag
 
 def abs_list(the_list):
-    return [abs_flag(member) for member in the_list]
+    # leave out a + or - without a name
+    return [flag for flag in map(abs_flag, the_list) if flag]
 
 def slot_split(mydep):
     colon = mydep.rfind(":")

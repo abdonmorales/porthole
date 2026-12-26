@@ -48,4 +48,6 @@ def _dprint(message):
     """Print debug message if debug is true."""
     message = str(message)
     if debug_target == "ALL" or debug_target in message:
-        print(message, file=stderr)
+        # it can be from an ebuild, do not let that control the terminal
+        print(''.join(char if char.isprintable() or char in '\n\t' else repr(char)[1:-1] for char in message),
+              file=stderr)

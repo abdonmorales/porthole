@@ -346,7 +346,7 @@ class Summary(Gtk.TextView):
                 ver_label.set_padding(3, 3)
                 # slot column
                 slot =  package.get_properties(ebuild).get_slot()
-                slot_label = Gtk.Label(label=str(slot))
+                slot_label = Gtk.Label(label=utils.shorten(str(slot), 45))
                 slot_label.set_padding(3, 3)
                 # overlay column
                 overlay = portage_lib.get_overlay(ebuild)
@@ -637,7 +637,7 @@ class Summary(Gtk.TextView):
         # Metadata long description(s), if available
         if metadata and metadata.longdescription and config.Prefs.summary.showlongdesc:
             append(_("Long Description: "), "property")
-            append(metadata.longdescription, "description")
+            append(portage_lib.limit_value(metadata.longdescription), "description")
             nl(2)
 
         # Insert homepage(s), if any

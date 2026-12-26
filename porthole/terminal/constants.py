@@ -39,6 +39,21 @@ SLIDER_CLOSE_ENOUGH = 0.5 # of the page size
 
 TABS = [TAB_PROCESS, TAB_WARNING, TAB_CAUTION, TAB_INFO, TAB_QUEUE]
 
+# Anything that runs while a package is built can print to the terminal. These
+# limits make sure that no output can block the window for a long time.
+TIME_SLICE = 0.08  # seconds, the output is added every 0.1 seconds
+TEXT_CHUNK = 256  # characters that are added before looking at the time again
+MAX_LINE = 65536  # characters, a longer line is split
+MAX_LINE_PARTS = 1000  # parts of a line that have their own color
+MAX_ESCAPE_SEQ = 4096  # characters
+
+# The output of a big update can have hundreds of MB, or it never ends. The oldest
+# block of text is removed from a tab when it has this many of them. That leaves
+# about 500000 lines of a normal length in the process tab.
+MAX_BLOCKS = [16, 4, 4, 4]  # in the order of the TABS
+BLOCK_SIZE = 2 ** 24  # bytes
+PART_SIZE = 200  # bytes that each piece of text needs in addition to its characters
+
 
 # some contant strings that can be internationalized except that gettext  or even dprint does not run at this point
 # we do however need to mark them here anyway so they are included for translation

@@ -54,6 +54,7 @@ import datetime
 import os
 import re
 import signal
+import time
 from gettext import gettext as _
 from gettext import ngettext
 
@@ -63,17 +64,23 @@ from gi.repository import Gdk, GLib, Gtk
 from porthole import backends, config
 from porthole.dialogs.password import ask_password
 from porthole.dialogs.simple import message_dialog
-from porthole.readers.process_reader import PASSWORD_PROMPT, ProcessOutputReader, spawn
+from porthole.readers.process_reader import PASSWORD_COMMAND, PASSWORD_PROMPT, ProcessOutputReader, spawn
 from porthole.terminal.constants import (
     COMPLETED,
     FAILED,
     KILLED,
     KILLED_STRING,
+    MAX_ESCAPE_SEQ,
+    MAX_LINE,
+    MAX_LINE_PARTS,
     TAB_CAUTION,
     TAB_INFO,
     TAB_PROCESS,
+    TAB_QUEUE,
     TAB_WARNING,
     TERMINATED_STRING,
+    TEXT_CHUNK,
+    TIME_SLICE,
 )
 from porthole.terminal.fileselector import FileSel
 from porthole.terminal.notebook import TerminalNotebook
@@ -146,6 +153,8 @@ class ProcessManager:
         self.cr_flag = False
         self.b_flag = False
         self.force_buffer_write = True
+        self.pending_text = ''  # output that is not in the buffer yet
+        self.line_parts = 0  # number of parts of the line with their own color
 
     def show_window(self):
         """ Show the process window """
@@ -571,17 +580,21 @@ class ProcessManager:
             self.term.append(TAB_PROCESS, self.process_buffer, tag)
         self.process_buffer = ''  # reset buffer
         self.line_buffer = ''
+        self.line_parts = 0
         self.line_num += 1
 
-    def update(self):
+    def break_line(self):
+        """end a line that is so long that it would take minutes to show it"""
+        self.process_buffer += '\n'
+        self.line_buffer += '\n'
+        self.newline()
+
+    def output_waiting(self):
+        """returns True if there is output that is not in the buffer yet"""
+        return bool(self.pending_text or self.reader.string)
+
+    def add_text(self, text):
         """ Add text to the buffer """
-        if not self.window: # it was destroyed
-            return False
-        # check it before getting the string, to not miss the end of the file
-        file_done = self.file_input and not self.reader.file_input
-        text = self.reader.take_string()
-        if not self.window_visible and not self.file_input:
-            return True
         for char in text:
             if char:
                 ord_char = ord(char)
@@ -608,6 +621,7 @@ class ProcessManager:
                             self.term.overwrite(TAB_PROCESS, self.process_buffer, tag)
                             self.process_buffer = ''
                             self.line_buffer = ''
+                        self.line_parts = 0
                     else:
                         # reset for next time
                         self.first_cr = True
@@ -615,7 +629,10 @@ class ProcessManager:
                 # catch portage escape sequences for colour and terminal title
                 if self.catch_seq and (ord_char != 27 or self.escape_seq[:1] in (']', 'k')):
                     self.escape_seq += char
-                    if self.escape_seq.startswith('['):
+                    if len(self.escape_seq) > MAX_ESCAPE_SEQ:  # it has no end, do not wait for it
+                        self.catch_seq = False
+                        self.escape_seq = ''
+                    elif self.escape_seq.startswith('['):
                         # xterm escape sequence. terminated with:
                         # @ (63), A to Z (64 to 90), a to z (97 to 122), {,|,},~ (123 to 126)
                         # and _perhaps_ '`' (96) (an erroneous character may be output to the
@@ -647,6 +664,9 @@ class ProcessManager:
                     self.escape_seq = ''
                     self.term.append(TAB_PROCESS, self.process_buffer, None)
                     self.process_buffer = ''
+                    self.line_parts += 1
+                    if self.line_parts >= MAX_LINE_PARTS:
+                        self.break_line()
                 elif char == '\b' : # backspace
                     # this is used when portage prints ">>> Updating Portage Cache"
                     # it uses backspaces to update the number. So on each update
@@ -673,30 +693,53 @@ class ProcessManager:
                     if ord_char == 10: # newline
                         #debug.dprint("TERMINAL: update(); <LF> detected, self.cr_count = " + str(self.cr_count))
                         self.newline()
+                    elif len(self.line_buffer) >= MAX_LINE:
+                        self.break_line()
                     elif self.force_buffer_write:
                         if self.overwrite_till_nl:
+                            # keep it, the next time the whole line is written again
                             self.term.overwrite(TAB_PROCESS, self.line_buffer)
-                            self.line_buffer = ''
                         else:
                             self.term.append(TAB_PROCESS, self.process_buffer)
                             self.process_buffer = ''
                         self.force_buffer_write = False
                         GLib.timeout_add(200, self.force_buffer_write_timer)
                 self.lastchar = char
-        else: # if reader string is empty... maybe waiting for input
-            if self.force_buffer_write and self.process_buffer:
-                #debug.dprint("TERMINAL: update(): nothing else to do - forcing text to buffer")
-                if self.overwrite_till_nl:
-                    #self.term.overwrite(TAB_PROCESS, self.line_buffer)
-                    #self.line_buffer = ''
-                    pass
-                else:
-                    self.term.append(TAB_PROCESS, self.process_buffer)
-                    self.process_buffer = ''
-                self.force_buffer_write = False
-                GLib.timeout_add(200, self.force_buffer_write_timer)
+
+    def update(self):
+        """ Get the new output, and add it to the buffer """
+        if not self.window: # it was destroyed
+            return False
+        # check it before getting the string, to not miss the end of the file
+        file_done = self.file_input and not self.reader.file_input
+        if not self.pending_text:
+            self.pending_text = self.reader.take_string()
+        if not self.window_visible and not self.file_input:
+            self.pending_text = ''
+            return True
+        text = self.pending_text
+        # It depends on the output how long this takes. The window has to stay
+        # usable, so leave the rest for the next time.
+        end = time.monotonic() + TIME_SLICE
+        while self.pending_text and time.monotonic() < end:
+            chunk, self.pending_text = self.pending_text[:TEXT_CHUNK], self.pending_text[TEXT_CHUNK:]
+            self.add_text(chunk)
+        if self.pending_text:
+            return True
+        # maybe it is waiting for input
+        if self.force_buffer_write and self.process_buffer:
+            #debug.dprint("TERMINAL: update(): nothing else to do - forcing text to buffer")
+            if self.overwrite_till_nl:
+                #self.term.overwrite(TAB_PROCESS, self.line_buffer)
+                #self.line_buffer = ''
+                pass
+            else:
+                self.term.append(TAB_PROCESS, self.process_buffer)
+                self.process_buffer = ''
+            self.force_buffer_write = False
+            GLib.timeout_add(200, self.force_buffer_write_timer)
         #debug.dprint("TERMINAL: update() checking file input/reader finished")
-        if file_done: # reading file finished
+        if file_done and not self.output_waiting(): # reading file finished
             debug.dprint("LOG: update()... end of file input... cleaning up")
             self.term.append(TAB_PROCESS, self.process_buffer)
             self.reset_buffer_update()
@@ -705,9 +748,11 @@ class ProcessManager:
             self.set_statusbar(_("*** Log loading complete : %s") % self.filename)
             self.reader.f.close()
             self.file_input = False
-        # perhaps sudo is waiting for a password
-        if not text and self.password_needed():
-            self.do_password_popup()
+        if not text:
+            self.term.finish_scrolling()
+            # perhaps sudo is waiting for a password
+            if self.password_needed():
+                self.do_password_popup()
         return True
 
     def password_needed(self):
@@ -715,7 +760,7 @@ class ProcessManager:
         a command that runs other commands as a different user"""
         return (self.reader.process_running and not self.killed
                 and PASSWORD_PROMPT.match(self.line_buffer) is not None
-                and re.search(r"\b(sudo|doas|pkexec|su)\b", self.process_queue.get_command()) is not None
+                and PASSWORD_COMMAND.search(self.process_queue.get_command()) is not None
                 and self.reader.waiting_for_password())
 
     def do_password_popup(self):
@@ -814,8 +859,15 @@ class ProcessManager:
             return
         # get the last of the output
         self.update()
+        if self.output_waiting():
+            GLib.timeout_add(100, self.wait_for_output)
+            return
         if self.reader.exit_status:
             self.Failed = True
+            if self.password_process is self.reader.process and not self.reader.finished_tools:
+                # The tool did not start the command. The password must be wrong, do not
+                # use it for the next command too, that could lock the user's account.
+                self.password = None
         self.task_completed = True
         # if the last process was killed, stop until the user does something
         if self.killed:
@@ -845,6 +897,13 @@ class ProcessManager:
         else:
             self.process_queue.done(COMPLETED)
 
+    def wait_for_output(self):
+        """call process_done() again when update() has added all the output"""
+        if self.window and self.output_waiting():
+            return True
+        self.process_done()
+        return False
+
     def do_callback(self):
         # try to get a callback
         callback = self.process_queue.get_callback()
@@ -857,7 +916,7 @@ class ProcessManager:
     def extract_num(self, line):
         """extracts the number of packages from the 'emerge (x of y) cat/package
         for setting the resume menu entries"""
-        match = re.search(r"\((\d+) of (\d+)\)", line)
+        match = re.search(r"\((\d{1,9}) of (\d{1,9})\)", line)
         return int(match.group(2)) - int(match.group(1)) if match else 0
 
     def set_resume(self, active):
@@ -896,9 +955,12 @@ class ProcessManager:
                     # So, we want to match only on the name
                     package_list.append(re.sub(r"-\d.*", "", match.group(1)))
         if len(package_list) > 0:
+            estimates = {}  # it takes long to read the log file, do it once for each package
             for package in package_list:
                 try:
-                    curr_estimate = estimate(package)
+                    if package not in estimates:
+                        estimates[package] = estimate(package)
+                    curr_estimate = estimates[package]
                 except BadLogFile as e:
                     debug.dprint("TERMINAL: estimate_build_time(); %s" % e)
                     return None
@@ -929,7 +991,8 @@ class ProcessManager:
     def set_save_buffer(self):
         """Sets the save info for the notebook tab's visible buffer"""
         debug.dprint("TERMINAL: Entering set_save_buffer")
-        self.buffer_num = self.term.current_tab
+        # the queue has no text to save, use the output of its commands
+        self.buffer_num = self.term.current_tab if self.term.current_tab != TAB_QUEUE else TAB_PROCESS
         self.buffer_to_save = self.term.view_buffer[self.buffer_num]
         self.buffer_type = self.term.view_buffer_types[self.buffer_num]
         debug.dprint("TERMINAL: set_save_buffer: " + str(self.buffer_num) + " type: " + self.buffer_type)

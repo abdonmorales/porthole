@@ -254,8 +254,11 @@ class DependsTree(Gtk.TreeStore):
         self.set_value(iter, self.column["pending"], None)
         placeholder = self.iter_children(iter)
         package, ebuild, self.dep_depth = pending
-        self.add_atomized_depends_to_tree(atomize_depends_list(get_depends(package, ebuild)) or [], depends_view,
-                                          iter, ebuild = ebuild, is_new_child = True)
+        try:
+            self.add_atomized_depends_to_tree(atomize_depends_list(get_depends(package, ebuild)) or [], depends_view,
+                                              iter, ebuild = ebuild, is_new_child = True)
+        except (IndexError, RecursionError) as e:
+            self.add_error(iter, ebuild, e)
         self.dep_depth = 0
         self.remove(placeholder)
         return True
@@ -265,24 +268,37 @@ class DependsTree(Gtk.TreeStore):
         depends = get_depends(package, ebuild)
         self.clear()
         if depends:
-            # remove !bootstrap? entries:
-            x = 0
-            while x < len(depends):
-                if depends[x] == "!bootstrap?":
-                    depends.pop(x) # remove !bootstrap?
-                    depends.pop(x) # remove (
-                    level = 1
-                    while level:
-                        if depends[x] == "(": level += 1
-                        if depends[x] == ")": level -= 1
-                        depends.pop(x)
-                else: x += 1
-            atomized_depends = atomize_depends_list(depends)
-            self.add_atomized_depends_to_tree(atomized_depends, treeview, ebuild = ebuild, is_new_child = True)
+            try:
+                remove_bootstrap(depends)
+                atomized_depends = atomize_depends_list(depends)
+                self.add_atomized_depends_to_tree(atomized_depends, treeview, ebuild = ebuild, is_new_child = True)
+            except (IndexError, RecursionError) as e:
+                self.add_error(None, ebuild, e)
         else:
             parent_iter = self.insert_before(None, None)
             self.set_value(parent_iter, self.column["depend"], _("None"))
         treeview.set_model(self)
+
+    def add_error(self, parent_iter, ebuild, error):
+        """Add a row for dependencies that can not be read, portage does not
+           check them before it needs them"""
+        debug.dprint(" * DependsTree: error in the dependencies of '%s': %s: %s" % (ebuild, type(error).__name__, error))
+        iter = self.insert_before(parent_iter, None)
+        self.set_value(iter, self.column["depend"], _("Unknown"))
+
+def remove_bootstrap(depends):
+    """remove the !bootstrap? entries from the list"""
+    x = 0
+    while x < len(depends):
+        if depends[x] == "!bootstrap?":
+            depends.pop(x) # remove !bootstrap?
+            depends.pop(x) # remove (
+            level = 1
+            while level:
+                if depends[x] == "(": level += 1
+                if depends[x] == ")": level -= 1
+                depends.pop(x)
+        else: x += 1
 
 def atomize_depends_list(depends_list, parent = None):
     """Takes a list of the form:

@@ -20,6 +20,6 @@
 """
 from gettext import gettext as _
 
-version = "1.0.0"
+version = "1.0.1"
 
 copyright = _("Copyright (c) 2003 - 2009, 2026")
